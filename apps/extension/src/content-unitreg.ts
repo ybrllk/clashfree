@@ -1,11 +1,9 @@
+import { parseUtarHtml } from '@clashfree/core';
 import {
   buildUnitRegPageRequest,
-  detectReferencedPages,
   detectUnitRegBlockReason,
   extractOverviewHtml,
   extractTrimesterLabel,
-  hasNextUnitRegPage,
-  submitUnitRegPageForm,
 } from './pagination.js';
 import {
   MAX_UNITREG_PAGES,
@@ -41,7 +39,7 @@ function ensureFloatingPill(text: string, buttonLabel?: string, onButtonClick?: 
       color: '#0f172a',
       fontSize: '12px',
       fontWeight: '600',
-      maxWidth: '460px',
+      maxWidth: '480px',
     });
     document.body.appendChild(root);
   }
@@ -90,118 +88,100 @@ function ensureFloatingPill(text: string, buttonLabel?: string, onButtonClick?: 
 }
 
 /**
- * Fetches remaining pages (2, 3, 4...) in-place using same-origin credentials via UTAR's
- * `frmRefresh` GET/POST form so all ~40+ subjects across every page collect cleanly in ~1–2s
- * without MV3 blocking `javascript:changePage(...)` links.
+ * Unconditionally probes `frmRefresh` pages 1, 2, 3, ... via same-origin `fetch()`
+ * without relying on fragile pagination link markup (e.g. `javascript:changePage`).
+ * Stops cleanly as soon as a probed page returns 0 new courses or duplicates already-seen slots.
  */
-async function collectAllPagesInPlace(
+async function collectAllPagesViaFrmRefresh(
   initialPageNum: number,
   initialFullHtml: string
-): Promise<{ collectedCount: number; usedFormFallback: boolean }> {
-  const collectedFingerprints = new Set<string>();
+): Promise<{ pageCount: number; courseCount: number }> {
+  const seenCourseKeys = new Set<string>();
+  const seenSlotIds = new Set<string>();
+  let recordedPages = 0;
 
-  const fingerprint = (html: string): string => {
-    const overview = extractOverviewHtml(html);
-    // Use course header matches as fingerprint to avoid infinite loops if server returns same page
-    const codes = overview.match(/[A-Z]{2,5}\d{3,5}[A-Z]?\s*[-–—]/g) ?? [];
-    return codes.slice(0, 8).join('|') || overview.slice(0, 300);
-  };
+  const inspectAndRecord = async (pageNum: number, rawHtml: string): Promise<boolean> => {
+    const overview = extractOverviewHtml(rawHtml);
+    const parsed = parseUtarHtml(overview);
+    if (parsed.courses.length === 0) {
+      return false;
+    }
 
-  // Record current DOM page
-  const page1Overview = document.getElementById('overviewSector')?.outerHTML || initialFullHtml;
-  collectedFingerprints.add(fingerprint(initialFullHtml));
-  await chrome.runtime.sendMessage({
-    type: 'RECORD_PAGE_HTML',
-    pageNumber: initialPageNum,
-    html: page1Overview,
-  });
-
-  let currentPage = initialPageNum;
-  let currentFullHtml = initialFullHtml;
-  let totalCollected = 1;
-
-  // Determine initial visible page count for nice progress messages
-  let knownMaxPage = Math.max(...detectReferencedPages(currentFullHtml), currentPage);
-
-  // If user clicked Sync while already on Page > 1, fetch Page 1 first as well
-  if (initialPageNum > 1) {
-    try {
-      const req1 = buildUnitRegPageRequest(document, window.location.href, 1);
-      const resp1 = await fetch(req1.url, {
-        method: req1.method,
-        credentials: 'include',
-        body: req1.body,
-      });
-      if (resp1.ok) {
-        const html1 = await resp1.text();
-        const fp1 = fingerprint(html1);
-        if (!detectUnitRegBlockReason(html1) && !collectedFingerprints.has(fp1)) {
-          collectedFingerprints.add(fp1);
-          await chrome.runtime.sendMessage({
-            type: 'RECORD_PAGE_HTML',
-            pageNumber: 1,
-            html: extractOverviewHtml(html1),
-          });
-          totalCollected++;
-          currentFullHtml = html1;
-          currentPage = 1;
-          knownMaxPage = Math.max(knownMaxPage, ...detectReferencedPages(html1));
+    // Check if this page contributes any new course OR any new slot option (handles courses split across page breaks!)
+    let foundNew = false;
+    for (const c of parsed.courses) {
+      if (!seenCourseKeys.has(c.code)) {
+        seenCourseKeys.add(c.code);
+        foundNew = true;
+      }
+      for (const comp of c.components) {
+        for (const opt of comp.options) {
+          if (!seenSlotIds.has(opt.id)) {
+            seenSlotIds.add(opt.id);
+            foundNew = true;
+          }
         }
       }
-    } catch {
-      // Non-fatal: continue forward from current page
     }
+
+    if (!foundNew) {
+      return false;
+    }
+
+    recordedPages++;
+    await chrome.runtime.sendMessage({
+      type: 'RECORD_PAGE_HTML',
+      pageNumber: recordedPages,
+      html: overview,
+    });
+    return true;
+  };
+
+  // 1. Record the currently loaded page first
+  const currentOverview = document.getElementById('overviewSector')?.outerHTML || initialFullHtml;
+  await inspectAndRecord(initialPageNum, currentOverview);
+  ensureFloatingPill(`Page ${initialPageNum}: ${seenCourseKeys.size} courses found — checking next pages…`);
+
+  // 2. Check if frmRefresh / reqCPage form exists so we can probe pages 1..N
+  const hasFrmRefresh = Boolean(
+    document.forms.namedItem('frmRefresh') ||
+      document.querySelector('input[name="reqCPage"], select[name="reqCPage"]')
+  );
+
+  if (!hasFrmRefresh) {
+    return { pageCount: recordedPages, courseCount: seenCourseKeys.size };
   }
 
-  while (currentPage < MAX_UNITREG_PAGES && (hasNextUnitRegPage(currentFullHtml, currentPage) || currentPage < knownMaxPage)) {
-    const nextPage = currentPage + 1;
-    ensureFloatingPill(`Reading offered courses (Page ${nextPage} of ${Math.max(knownMaxPage, nextPage)})…`);
+  // 3. Probe pages sequentially starting from Page 1 (skipping initialPageNum which is already recorded)
+  for (let page = 1; page <= MAX_UNITREG_PAGES; page++) {
+    if (page === initialPageNum) continue;
+
+    ensureFloatingPill(`Scanning Page ${page} (${seenCourseKeys.size} courses found so far)…`);
 
     try {
-      const req = buildUnitRegPageRequest(document, window.location.href, nextPage);
+      const req = buildUnitRegPageRequest(document, window.location.href, page);
       const resp = await fetch(req.url, {
         method: req.method,
         credentials: 'include',
         body: req.body,
       });
 
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
+      if (!resp.ok) break;
+      const html = await resp.text();
+
+      const added = await inspectAndRecord(page, html);
+      if (!added) {
+        // Reached end of pages (empty table or wrapped/repeated page)
+        if (page > initialPageNum) {
+          break;
+        }
       }
-
-      const nextHtml = await resp.text();
-      if (detectUnitRegBlockReason(nextHtml)) {
-        break;
-      }
-
-      const fp = fingerprint(nextHtml);
-      if (collectedFingerprints.has(fp)) {
-        // Server returned an already-seen page -> stop cleanly
-        break;
-      }
-
-      collectedFingerprints.add(fp);
-      await chrome.runtime.sendMessage({
-        type: 'RECORD_PAGE_HTML',
-        pageNumber: nextPage,
-        html: extractOverviewHtml(nextHtml),
-      });
-
-      totalCollected++;
-      currentPage = nextPage;
-      currentFullHtml = nextHtml;
-      knownMaxPage = Math.max(knownMaxPage, ...detectReferencedPages(nextHtml));
     } catch {
-      // Fallback: submit frmRefresh form natively so the browser navigates to nextPage
-      ensureFloatingPill(`Navigating to Page ${nextPage}…`);
-      if (submitUnitRegPageForm(document, nextPage)) {
-        return { collectedCount: totalCollected, usedFormFallback: true };
-      }
       break;
     }
   }
 
-  return { collectedCount: totalCollected, usedFormFallback: false };
+  return { pageCount: recordedPages, courseCount: seenCourseKeys.size };
 }
 
 async function runCollector(session: ActiveSyncSession, settings: ExtensionSettings): Promise<void> {
@@ -211,14 +191,14 @@ async function runCollector(session: ActiveSyncSession, settings: ExtensionSetti
   const isSchedule = url.toLowerCase().includes('masterschedule');
 
   if (isLogout) {
-    ensureFloatingPill('Synced to ClashFree & logged out safely.');
+    ensureFloatingPill('Synced all offered courses to ClashFree & logged out safely.');
     return;
   }
 
   // NEVER touch or inspect login form inputs — wait patiently for user to sign in on UTAR's own page
   if (isLogin) {
     if (session.armed) {
-      ensureFloatingPill('Log in to UTAR — ClashFree will auto-sync all offered courses right after.');
+      ensureFloatingPill('Log in to UTAR — ClashFree will auto-sync all pages right after.');
     } else {
       ensureFloatingPill('ClashFree ready. Log in to sync offered courses.');
     }
@@ -245,18 +225,14 @@ async function runCollector(session: ActiveSyncSession, settings: ExtensionSetti
   const currentReqCPage = parseInt(
     document.querySelector<HTMLInputElement>('form[name="frmRefresh"] input[name="reqCPage"]')?.value ??
       new URLSearchParams(window.location.search).get('reqCPage') ??
-      String(session.pagesHtml.length + 1),
+      '1',
     10
   );
   const currentPageNum = !Number.isNaN(currentReqCPage) && currentReqCPage >= 1 ? currentReqCPage : 1;
 
   if (!session.armed) {
-    const pagesDetected = detectReferencedPages(fullHtml);
-    const maxPages = Math.max(...pagesDetected);
     ensureFloatingPill(
-      blockReason
-        ? `ClashFree: ${blockReason}`
-        : `Course Timetable Preview detected (${maxPages} page${maxPages === 1 ? '' : 's'})`,
+      blockReason ? `ClashFree: ${blockReason}` : 'Course Timetable Preview ready',
       blockReason ? undefined : 'Send All Pages to ClashFree',
       blockReason
         ? undefined
@@ -286,15 +262,11 @@ async function runCollector(session: ActiveSyncSession, settings: ExtensionSetti
     return;
   }
 
-  ensureFloatingPill(`Reading offered courses (Page ${currentPageNum})…`);
-  const { usedFormFallback } = await collectAllPagesInPlace(currentPageNum, fullHtml);
-  if (usedFormFallback) {
-    return; // Browser is navigating to next page; runCollector will resume automatically on load
-  }
+  await collectAllPagesViaFrmRefresh(currentPageNum, fullHtml);
 
   // All pages collected — finalize sync & hand off to ClashFree
   const trimesterLabel = extractTrimesterLabel(fullHtml);
-  ensureFloatingPill('Parsing all pages & opening ClashFree…');
+  ensureFloatingPill('Finalizing & opening ClashFree…');
   const finishRes = (await chrome.runtime.sendMessage({
     type: 'FINISH_SYNC',
     trimesterLabel,

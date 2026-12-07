@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ClashFree — UTAR UnitReg Sync",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "1-click sync & offered-course verification from UTAR UnitReg straight into ClashFree — zero password handling.",
   "icons": {
     "16": "icons/icon-16.png",
