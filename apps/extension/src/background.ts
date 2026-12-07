@@ -31,16 +31,15 @@ async function getState(): Promise<ExtensionStorageState> {
 async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: string): Promise<void> {
   await chrome.storage.local.set({ pendingPayload: payload });
 
-  // Look for an already-open ClashFree tab (GitHub Pages, Cloudflare Pages, or localhost)
+  // Prioritize an already-open tab matching targetUrl (never jump to an unrelated dead localhost tab!)
   const tabs = await chrome.tabs.query({});
   const normalizedTarget = targetUrl.replace(/\/$/, '');
-  const existing = tabs.find(
-    (t) =>
-      t.url &&
-      (t.url.startsWith(normalizedTarget) ||
-        t.url.includes('ybrllk.github.io/clashfree') ||
-        t.url.includes('localhost:5173'))
-  );
+  const existing =
+    tabs.find((t) => t.url && t.url.startsWith(normalizedTarget)) ??
+    tabs.find((t) => t.url && t.url.includes('ybrllk.github.io/clashfree')) ??
+    (normalizedTarget.includes('localhost')
+      ? tabs.find((t) => t.url && t.url.includes('localhost:5173'))
+      : undefined);
 
   if (existing && existing.id !== undefined) {
     await chrome.tabs.update(existing.id, { active: true });
