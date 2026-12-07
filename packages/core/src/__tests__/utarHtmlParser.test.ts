@@ -74,4 +74,40 @@ describe('UTAR HTML parser', () => {
     expect(ds.components[0]!.options[0]!.mode).toBe('hybrid');
     expect(ds.components[0]!.options[0]!.meetings[0]!.weekMask).toBe(0x007f);
   });
+
+  it('does not truncate subjects after UTAR nested "Additional Information *Subject to Change" tables', () => {
+    const htmlWithNestedTable = `
+      <div id="overviewSector">
+        <table class="normal">
+          <tbody>
+            <tr>
+              <th>No</th><th>Type</th><th>Group</th><th>Class Mode</th><th>Class Size</th>
+              <th>Day</th><th>Time</th><th>Hour</th><th>Week</th><th>Room</th><th>Remark</th>
+            </tr>
+            <tr><td colspan="11">UALJ2013 - INTRODUCTION TO JAPANESE [3.00]
+              <br><font color="red">Additional Information </font><font color="red"><i><small>*Subject to Change</small></i></font>
+              <table class="normal"><tbody>
+                <tr><th>No.</th><th>Brief Description</th><th>Approx. Cost</th></tr>
+                <tr><td>1.</td><td>Book (optional)</td><td>70-80</td></tr>
+              </tbody></table><br>
+            </td></tr>
+            <tr>
+              <td>16</td><td>L</td><td>1</td><td>Physical</td><td>30</td>
+              <td>Mon</td><td>10:00 AM - 12:00 PM</td><td>2.0</td><td>1-14</td><td>KB207</td><td></td>
+            </tr>
+            <tr><td colspan="11">UBFB3743 - FINANCIAL MARKETS AND INSTITUTIONS [3.00]</td></tr>
+            <tr>
+              <td>66</td><td>L</td><td>1</td><td>Physical</td><td>40</td>
+              <td>Tue</td><td>02:00 PM - 04:00 PM</td><td>2.0</td><td>1-14</td><td>KB209</td><td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+    const res = parseUtarHtml(htmlWithNestedTable);
+    expect(res.courses.map((c) => c.code)).toEqual(['UALJ2013', 'UBFB3743']);
+    expect(res.courses[0]!.name).toBe('INTRODUCTION TO JAPANESE');
+    expect(res.courses[0]!.creditHours).toBe(3);
+    expect(res.courses[1]!.components[0]!.options[0]!.slotNumber).toBe('66');
+  });
 });

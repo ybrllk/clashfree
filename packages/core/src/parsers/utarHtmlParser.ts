@@ -28,8 +28,37 @@ function decodeHtmlEntities(input: string): string {
     .trim();
 }
 
+function stripNestedTables(html: string): string {
+  // Remove nested <table>...</table> blocks (e.g. UTAR "Additional Information *Subject to Change" cost tables)
+  let out = '';
+  let depth = 0;
+  const tagRegex = /<\/?table\b[^>]*>/gi;
+  let lastIdx = 0;
+  let m: RegExpExecArray | null;
+
+  while ((m = tagRegex.exec(html)) !== null) {
+    if (depth === 0) {
+      out += html.slice(lastIdx, m.index);
+    }
+    if (m[0].startsWith('</')) {
+      depth = Math.max(0, depth - 1);
+    } else {
+      depth++;
+    }
+    lastIdx = tagRegex.lastIndex;
+  }
+  if (depth === 0) {
+    out += html.slice(lastIdx);
+  }
+  return out;
+}
+
 function stripTags(html: string): string {
-  return decodeHtmlEntities(html.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' '));
+  return decodeHtmlEntities(
+    stripNestedTables(html)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]*>/g, ' ')
+  );
 }
 
 function normalizeComponentType(raw: string): ComponentType {
@@ -52,9 +81,131 @@ function normalizeClassMode(raw: string): ClassMode {
 }
 
 /**
- * Pure-TS resilient HTML table extractor (works identically in Browser, Web Worker, and Node/Vitest).
- * Finds the schedule table by looking for #overviewSector or matching UTAR schedule headers
- * instead of relying on brittle hardcoded table indices.
+ * Finds balanced top-level <table>...</table> blocks using a proper nesting counter
+ * so nested tables inside cells (like UTAR "*Subject to Change" Additional Info tables)
+ * NEVER truncate the outer schedule table!
+ */
+function extractBalancedTables(html: string): string[] {
+  const tables: string[] = [];
+  const tagRegex = /<\/?table\b[^>]*>/gi;
+  let depth = 0;
+  let startIdx = -1;
+  let m: RegExpExecArray | null;
+
+  while ((m = tagRegex.exec(html)) !== null) {
+    const isClose = m[0].startsWith('</');
+    if (!isClose) {
+      if (depth === 0) startIdx = m.index;
+      depth++;
+    } else {
+      depth = Math.max(0, depth - 1);
+      if (depth === 0 && startIdx >= 0) {
+        tables.push(html.slice(startIdx, tagRegex.lastIndex));
+        startIdx = -1;
+      }
+    }
+  }
+
+  // Fallback if an unclosed outer table was pasted
+  if (tables.length === 0 && startIdx >= 0) {
+    tables.push(html.slice(startIdx));
+  }
+  return tables;
+}
+
+/**
+ * Extracts ONLY direct top-level <tr> rows and direct top-level <td>/<th> cells of a <table>,
+ * cleanly ignoring rows/cells belonging to nested inner <table> elements.
+ */
+function parseDirectTableRows(tableHtml: string): RawTableRow[] {
+  const rows: RawTableRow[] = [];
+  const tokenRegex = /<\/?(?:table|tr|td|th)\b([^>]*)>/gi;
+
+  let tableDepth = 0;
+  let inOuterTr = false;
+  let currentTrId = '';
+  let currentCells: string[] = [];
+  let inOuterCell = false;
+  let cellContentStart = -1;
+
+  let m: RegExpExecArray | null;
+  while ((m = tokenRegex.exec(tableHtml)) !== null) {
+    const rawTag = m[0];
+    const isClose = rawTag.startsWith('</');
+    const tagName = rawTag.slice(isClose ? 2 : 1).match(/^[a-z]+/i)?.[0]?.toLowerCase() ?? '';
+    const attrs = m[1] ?? '';
+
+    if (tagName === 'table') {
+      if (!isClose) {
+        tableDepth++;
+      } else {
+        tableDepth = Math.max(0, tableDepth - 1);
+      }
+      continue;
+    }
+
+    // Only pay attention to <tr> and <td>/<th> directly inside the outer table (tableDepth === 1)
+    if (tableDepth !== 1) continue;
+
+    if (tagName === 'tr') {
+      if (!isClose) {
+        // Close any implicitly unclosed previous cell/row (common in legacy JSP HTML)
+        if (inOuterCell && cellContentStart >= 0) {
+          currentCells.push(stripTags(tableHtml.slice(cellContentStart, m.index)));
+          inOuterCell = false;
+          cellContentStart = -1;
+        }
+        if (inOuterTr && currentCells.length > 0) {
+          rows.push({ id: currentTrId, cells: currentCells });
+        }
+        inOuterTr = true;
+        currentCells = [];
+        const idMatch = attrs.match(/id\s*=\s*["']?([^"'\s>]+)/i);
+        currentTrId = idMatch ? idMatch[1]! : '';
+      } else {
+        if (inOuterCell && cellContentStart >= 0) {
+          currentCells.push(stripTags(tableHtml.slice(cellContentStart, m.index)));
+          inOuterCell = false;
+          cellContentStart = -1;
+        }
+        if (inOuterTr && currentCells.length > 0) {
+          rows.push({ id: currentTrId, cells: currentCells });
+        }
+        inOuterTr = false;
+        currentTrId = '';
+        currentCells = [];
+      }
+      continue;
+    }
+
+    if ((tagName === 'td' || tagName === 'th') && inOuterTr) {
+      if (!isClose) {
+        if (inOuterCell && cellContentStart >= 0) {
+          currentCells.push(stripTags(tableHtml.slice(cellContentStart, m.index)));
+        }
+        inOuterCell = true;
+        cellContentStart = tokenRegex.lastIndex;
+      } else if (inOuterCell && cellContentStart >= 0) {
+        currentCells.push(stripTags(tableHtml.slice(cellContentStart, m.index)));
+        inOuterCell = false;
+        cellContentStart = -1;
+      }
+    }
+  }
+
+  // Flush final unclosed row if any
+  if (inOuterCell && cellContentStart >= 0) {
+    currentCells.push(stripTags(tableHtml.slice(cellContentStart)));
+  }
+  if (inOuterTr && currentCells.length > 0) {
+    rows.push({ id: currentTrId, cells: currentCells });
+  }
+
+  return rows;
+}
+
+/**
+ * Pure-TS nesting-aware HTML table extractor (works identically in Browser, Service Worker, and Node/Vitest).
  */
 function extractScheduleRows(html: string): { rows: RawTableRow[]; source: CourseSource } {
   const isOverviewSector = /id\s*=\s*["']?overviewSector["']?/i.test(html);
@@ -68,50 +219,52 @@ function extractScheduleRows(html: string): { rows: RawTableRow[]; source: Cours
     }
   }
 
-  // Extract all <table> blocks and pick the one(s) containing Day + Time + Week headers
-  const tableMatches = scope.match(/<table\b[\s\S]*?<\/table>/gi) ?? [scope];
-  const candidateTables = tableMatches.filter((tbl) => {
-    const text = stripTags(tbl).toLowerCase();
-    return text.includes('day') && text.includes('time') && (text.includes('week') || text.includes('type'));
-  });
+  // Extract balanced tables; if outer wrapper tables contain inner tables (like full UnitReg page),
+  // recursively search until we find the specific table whose direct rows have Day + Time + Week headers.
+  const allRows: RawTableRow[] = [];
 
-  const targetHtml = candidateTables.length > 0 ? candidateTables.join('\n') : scope;
-
-  const rows: RawTableRow[] = [];
-  const trRegex = /<tr\b([^>]*)>([\s\S]*?)<\/tr>/gi;
-  let trMatch: RegExpExecArray | null;
-
-  while ((trMatch = trRegex.exec(targetHtml)) !== null) {
-    const attrs = trMatch[1] ?? '';
-    const inner = trMatch[2] ?? '';
-    const idMatch = attrs.match(/id\s*=\s*["']([^"']*)["']/i);
-    const id = idMatch ? idMatch[1]! : '';
-
-    const cells: string[] = [];
-    const cellRegex = /<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi;
-    let cellMatch: RegExpExecArray | null;
-    while ((cellMatch = cellRegex.exec(inner)) !== null) {
-      cells.push(stripTags(cellMatch[1] ?? ''));
+  const collectScheduleTables = (fragment: string): void => {
+    const tables = extractBalancedTables(fragment);
+    for (const tbl of tables) {
+      const directRows = parseDirectTableRows(tbl);
+      const hasDirectScheduleHeader = directRows.some((r) => isHeaderRow(r.cells));
+      if (hasDirectScheduleHeader) {
+        allRows.push(...directRows);
+      } else {
+        // Check nested tables inside layout wrappers (e.g., full UnitReg page layout tables)
+        const innerStart = tbl.indexOf('>') + 1;
+        const innerEnd = tbl.lastIndexOf('</');
+        if (innerStart > 0 && innerEnd > innerStart) {
+          collectScheduleTables(tbl.slice(innerStart, innerEnd));
+        }
+      }
     }
+  };
 
-    if (cells.length > 0) {
-      rows.push({ id, cells });
-    }
+  collectScheduleTables(scope);
+
+  // Fallback if user pasted raw <tr> rows without a surrounding <table>
+  if (allRows.length === 0) {
+    allRows.push(...parseDirectTableRows(`<table>${scope}</table>`));
   }
 
-  return { rows, source };
+  return { rows: allRows, source };
 }
 
 function parseSubjectHeader(cellText: string): { code: string; name: string; creditHours: number } | null {
-  // Matches formats like:
+  // Matches formats including trailing "Additional Information *Subject to Change":
   // "UCCD2044 - OBJECT-ORIENTED PROGRAMMING [4.00]"
-  // "UECS2053 - DATA STRUCTURES AND ALGORITHMS [3]"
-  // "UCCD2044 - OBJECT-ORIENTED PROGRAMMING"
-  const match = cellText.match(/^([A-Z]{2,5}\d{3,5}[A-Z]?)\s*[-–—]\s*(.+?)(?:\s*\[\s*([\d.]+)\s*\])?$/i);
+  // "UALJ2013 - INTRODUCTION TO JAPANESE [3.00] Additional Information *Subject to Change"
+  // "MPU32013 - BAHASA KEBANGSAAN A [3.00]"
+  const match = cellText.match(
+    /^([A-Z]{2,5}\d{3,5}[A-Z]?)\s*[-–—]\s*([^[\r\n]+?)(?:\s*\[\s*([\d.]+)\s*\])?(?:\s+Additional\s+Information|\s*\*|$)/i
+  );
   if (!match) return null;
 
   const code = match[1]!.toUpperCase().trim();
   const name = match[2]!.trim();
+  if (!name) return null;
+
   const parsedCr = match[3] ? Math.round(parseFloat(match[3])) : parseInt(code.slice(-1), 10);
   const creditHours = !Number.isNaN(parsedCr) && parsedCr > 0 && parsedCr <= 12 ? parsedCr : 3;
 
@@ -119,8 +272,9 @@ function parseSubjectHeader(cellText: string): { code: string; name: string; cre
 }
 
 function isHeaderRow(cells: string[]): boolean {
+  if (cells.length < 6) return false;
   const joined = cells.join(' ').toLowerCase();
-  return joined.includes('day') && joined.includes('time') && joined.includes('type');
+  return joined.includes('day') && joined.includes('time') && (joined.includes('type') || joined.includes('week'));
 }
 
 /**
@@ -131,7 +285,6 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
   let rawRowCount = 0;
 
   const courseMap = new Map<string, { code: string; name: string; creditHours: number; source: CourseSource }>();
-  // Map slotKey -> SlotOption (so subRow sessions merge cleanly into meetings[])
   const slotMap = new Map<string, SlotOption>();
 
   for (let pageIdx = 0; pageIdx < htmlPages.length; pageIdx++) {
@@ -146,8 +299,8 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
       const { id, cells } = row;
       if (isHeaderRow(cells)) continue;
 
-      // Subject title header row (1 cell or 4 cells in UnitReg / FGO)
-      if (cells.length === 1 || cells.length === 4) {
+      // Subject header row: usually 1 cell (colspan=10/11), check first cell for course code header
+      if (cells.length <= 4) {
         const parsed = parseSubjectHeader(cells[0] ?? '');
         if (parsed) {
           currentCourse = parsed;
@@ -163,31 +316,15 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
 
       const isSubRow = id.toLowerCase().includes('subrow') || cells.length <= 6;
 
-      let slotNumber = '';
-      let typeRaw = '';
-      let group = '';
-      let modeRaw = '';
-      let classSize = '';
-      let dayRaw = '';
-      let timeRaw = '';
-      let weekRaw = '';
-      let room = '';
-      let remark = '';
-
       if (isSubRow && lastSlotKey && slotMap.has(lastSlotKey)) {
-        // Continuation row (Day, Time, Hour, Week, Room, [Remark])
-        // Handles both 5-cell and 6-cell subRow layouts
         const dayIdx = cells.findIndex((c) => parseDay(c) !== null);
         if (dayIdx === -1) {
-          warnings.push(`Page ${pageIdx + 1}: skipped unrecognized subRow for ${currentCourse.code}`);
           continue;
         }
-        dayRaw = cells[dayIdx] ?? '';
-        timeRaw = cells[dayIdx + 1] ?? '';
-        // cells[dayIdx + 2] is Hour
-        weekRaw = cells[dayIdx + 3] ?? '';
-        room = cells[dayIdx + 4] ?? '';
-        remark = cells[dayIdx + 5] ?? '';
+        const dayRaw = cells[dayIdx] ?? '';
+        const timeRaw = cells[dayIdx + 1] ?? '';
+        const weekRaw = cells[dayIdx + 3] ?? '';
+        const room = cells[dayIdx + 4] ?? '';
 
         const day = parseDay(dayRaw);
         const period = parseTimePeriod(timeRaw);
@@ -207,7 +344,6 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
           room: room || 'TBA',
         };
 
-        // Avoid exact duplicate meetings if user pasted overlapping pages
         const dup = parentSlot.meetings.some(
           (m) =>
             m.day === meeting.day &&
@@ -223,19 +359,18 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
         continue;
       }
 
-      // Standard full row:
-      // 11 cols (UnitReg v2 / FGO v2): [No, Type, Group, ClassMode, ClassSize, Day, Time, Hour, Week, Room, Remark]
-      // 10 cols (without ClassMode or without Remark): detect by finding Day column
+      // Standard slot row: dynamically locate Day column so extra columns (ClassMode, Lecturer, etc.) never break indexing
       const dayIdx = cells.findIndex((c) => parseDay(c) !== null);
       if (dayIdx < 3) {
         continue;
       }
 
-      slotNumber = (cells[0] ?? '').replace(/[^\dA-Za-z-]/g, '').trim() || String(rawRowCount + 1);
-      typeRaw = cells[1] ?? '';
-      group = cells[2] ?? '1';
+      const slotNumber = (cells[0] ?? '').replace(/[^\dA-Za-z-]/g, '').trim() || String(rawRowCount + 1);
+      const typeRaw = cells[1] ?? '';
+      const group = cells[2] ?? '1';
 
-      // Scan columns between group and day dynamically (handles optional ClassMode, ClassSize, Lecturer columns)
+      let modeRaw = '';
+      let classSize = '';
       for (let k = 3; k < dayIdx; k++) {
         const val = (cells[k] ?? '').trim();
         if (/^(f2f|otl|online|physical|hybrid|blended)/i.test(val)) {
@@ -245,12 +380,11 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
         }
       }
 
-      dayRaw = cells[dayIdx] ?? '';
-      timeRaw = cells[dayIdx + 1] ?? '';
-      // cells[dayIdx + 2] is Hour
-      weekRaw = cells[dayIdx + 3] ?? '';
-      room = cells[dayIdx + 4] ?? '';
-      remark = cells[dayIdx + 5] ?? '';
+      const dayRaw = cells[dayIdx] ?? '';
+      const timeRaw = cells[dayIdx + 1] ?? '';
+      const weekRaw = cells[dayIdx + 3] ?? '';
+      const room = cells[dayIdx + 4] ?? '';
+      const remark = cells[dayIdx + 5] ?? '';
 
       const day = parseDay(dayRaw);
       const period = parseTimePeriod(timeRaw);
