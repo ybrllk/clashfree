@@ -1,0 +1,81 @@
+import { AlertCircle, RotateCcw, Wand2 } from 'lucide-react';
+import { usePlannerStore } from '../store/usePlannerStore';
+
+export function ClashExplainerBanner() {
+  const explanation = usePlannerStore((s) => s.explanation);
+  const applyRelaxation = usePlannerStore((s) => s.applyRelaxation);
+  const clearAllConstraints = usePlannerStore((s) => s.clearAllConstraints);
+  const showToast = usePlannerStore((s) => s.showToast);
+
+  if (!explanation) return null;
+
+  return (
+    <div
+      id="clash-explainer-banner"
+      className="rounded-3xl p-4 space-y-3"
+      style={{
+        background: 'var(--danger-bg)',
+        border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)',
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--danger)' }} />
+          <span className="text-sm font-bold" style={{ color: 'var(--danger)' }}>
+            0 Clash-Free Timetables Found
+          </span>
+        </div>
+        <button
+          id="btn-explainer-clear-all"
+          type="button"
+          onClick={clearAllConstraints}
+          className="glass-pill px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <RotateCcw className="w-3 h-3" />
+          <span>Reset all constraints</span>
+        </button>
+      </div>
+
+      {explanation.zeroDomainComponents.length > 0 && (
+        <div className="space-y-1 text-xs">
+          {explanation.zeroDomainComponents.map((z) => (
+            <div key={z.componentId} style={{ color: 'var(--text-primary)' }}>
+              <strong>{z.componentId}:</strong> {z.reason}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {explanation.suggestions.length > 0 ? (
+        <div className="space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>Minimal 1-Click Fixes to Recover Valid Timetables:</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {explanation.suggestions.map((sug) => (
+              <button
+                key={sug.id}
+                id={`fix-${sug.id}`}
+                type="button"
+                onClick={() => {
+                  applyRelaxation(sug);
+                  showToast(`Applied fix: ${sug.label}`);
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer shadow-sm transition-transform active:scale-95"
+                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                title={sug.detail}
+              >
+                {sug.label} (+{sug.recoveredShapes} plans)
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          Multiple constraints conflict simultaneously. Try clearing blocked time cells or restoring full slots.
+        </p>
+      )}
+    </div>
+  );
+}

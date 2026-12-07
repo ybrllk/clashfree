@@ -1,0 +1,12 @@
+{
+  "name": "clashfree",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @clashfree/web dev",
+    "build": "pnpm --filter @clashfree/core build && pnpm --filter @clashfree/web build",
+    "test": "pnpm --filter @clashfree/core test",
+    "typecheck": "pnpm --filter @clashfree/core typecheck && pnpm --filter @clashfree/web typecheck"
+  },
+  "packageManager": "pnpm@12.21.0"
+}

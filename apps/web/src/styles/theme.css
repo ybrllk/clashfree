@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+/*
+ * ClashFree Design Tokens — Apple iOS 26 Liquid Glass (Light & Dark)
+ * All visual surfaces, blur levels, borders, and palette values live here
+ * so design iterations after functional testing require editing only this file.
+ */
+:root {
+  --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --mesh-bg:
+    radial-gradient(circle at 10% 14%, rgba(56, 189, 248, 0.28), transparent 44%),
+    radial-gradient(circle at 88% 12%, rgba(168, 85, 247, 0.22), transparent 42%),
+    radial-gradient(circle at 76% 88%, rgba(251, 146, 60, 0.20), transparent 46%),
+    radial-gradient(circle at 16% 84%, rgba(52, 211, 153, 0.22), transparent 44%),
+    #eef2f8;
+
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.80);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.44);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-hairline: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 12px 34px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.90);
+  --glass-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.80);
+
+  --pill-bg: rgba(255, 255, 255, 0.72);
+  --pill-hover: rgba(255, 255, 255, 0.92);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --accent: #007aff;
+  --accent-hover: #0066d6;
+  --accent-fg: #ffffff;
+
+  --success: #248a3d;
+  --success-bg: rgba(52, 199, 89, 0.18);
+  --warning: #b25000;
+  --warning-bg: rgba(255, 149, 0, 0.18);
+  --danger: #d70015;
+  --danger-bg: rgba(255, 59, 48, 0.16);
+}
+
+html.dark {
+  --mesh-bg:
+    radial-gradient(circle at 12% 16%, rgba(14, 165, 233, 0.24), transparent 44%),
+    radial-gradient(circle at 86% 14%, rgba(168, 85, 247, 0.24), transparent 42%),
+    radial-gradient(circle at 74% 88%, rgba(236, 72, 153, 0.18), transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(20, 184, 166, 0.18), transparent 44%),
+    #090d16;
+
+  --glass-bg: rgba(24, 29, 42, 0.58);
+  --glass-bg-strong: rgba(28, 34, 49, 0.82);
+  --glass-bg-subtle: rgba(15, 20, 32, 0.42);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-hairline: rgba(255, 255, 255, 0.10);
+  --glass-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --glass-shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+
+  --pill-bg: rgba(255, 255, 255, 0.10);
+  --pill-hover: rgba(255, 255, 255, 0.18);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --accent: #0a84ff;
+  --accent-hover: #3399ff;
+  --accent-fg: #ffffff;
+
+  --success: #30d158;
+  --success-bg: rgba(48, 209, 88, 0.22);
+  --warning: #ff9f0a;
+  --warning-bg: rgba(255, 159, 10, 0.22);
+  --danger: #ff453a;
+  --danger-bg: rgba(255, 69, 58, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: var(--font-apple);
+  color: var(--text-primary);
+  background: var(--mesh-bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.glass-island {
+  background: var(--glass-bg);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-modal {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(32px) saturate(200%);
+  -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-pill {
+  background: var(--pill-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow-sm);
+  transition: background-color 150ms ease, transform 120ms ease, border-color 150ms ease;
+}
+
+.glass-pill:hover {
+  background: var(--pill-hover);
+}
+
+.glass-input {
+  background: var(--glass-bg-subtle);
+  border: 1px solid var(--glass-hairline);
+  color: var(--text-primary);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.glass-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Custom slim scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--glass-hairline);
+  border-radius: 9999px;
+}
