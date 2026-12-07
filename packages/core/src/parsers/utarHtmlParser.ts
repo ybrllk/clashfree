@@ -57,12 +57,12 @@ function normalizeClassMode(raw: string): ClassMode {
  * instead of relying on brittle hardcoded table indices.
  */
 function extractScheduleRows(html: string): { rows: RawTableRow[]; source: CourseSource } {
-  const isOverviewSector = /id\s*=\s*["']overviewSector["']/i.test(html);
+  const isOverviewSector = /id\s*=\s*["']?overviewSector["']?/i.test(html);
   const source: CourseSource = isOverviewSector ? 'utar-unitreg' : 'utar-fgo';
 
   let scope = html;
   if (isOverviewSector) {
-    const idx = html.search(/id\s*=\s*["']overviewSector["']/i);
+    const idx = html.search(/id\s*=\s*["']?overviewSector["']?/i);
     if (idx >= 0) {
       scope = html.slice(idx);
     }
