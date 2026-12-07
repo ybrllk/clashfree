@@ -63,6 +63,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         const targetUrl = message.targetUrl || settings.targetUrl || DEFAULT_CLASHFREE_URL;
         const session: ActiveSyncSession = {
           armed: true,
+          autoStep: Boolean(message.autoStep),
           startedAt: Date.now(),
           currentPage: 1,
           pagesHtml: [],
@@ -80,33 +81,38 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
       }
 
       case 'GET_SYNC_SESSION': {
-        // Expire stale armed sessions after 15 minutes
+        // Expire stale sessions after 20 minutes
         let session = state.syncSession ?? null;
-        if (session && Date.now() - session.startedAt > 15 * 60 * 1000) {
+        if (session && Date.now() - session.startedAt > 20 * 60 * 1000) {
           session = null;
           await chrome.storage.local.set({ syncSession: null });
         }
-        sendResponse({ ok: true, session, settings });
+        const pages = (session?.pagesHtml ?? []).filter(Boolean);
+        const courseCount = pages.length > 0 ? parseUtarHtmlPages(pages).courses.length : 0;
+        sendResponse({ ok: true, session, settings, courseCount, pageCount: pages.length });
         break;
       }
 
       case 'RECORD_PAGE_HTML': {
         const session: ActiveSyncSession = state.syncSession ?? {
           armed: true,
+          autoStep: false,
           startedAt: Date.now(),
           currentPage: message.pageNumber,
           pagesHtml: [],
           targetUrl: settings.targetUrl,
         };
         const pages = [...session.pagesHtml];
-        pages[message.pageNumber - 1] = message.html;
+        pages[Math.max(0, message.pageNumber - 1)] = message.html;
         const updated: ActiveSyncSession = {
           ...session,
           currentPage: message.pageNumber,
           pagesHtml: pages,
         };
         await chrome.storage.local.set({ syncSession: updated });
-        sendResponse({ ok: true, pageCount: pages.filter(Boolean).length });
+        const validPages = pages.filter(Boolean);
+        const courseCount = parseUtarHtmlPages(validPages).courses.length;
+        sendResponse({ ok: true, pageCount: validPages.length, courseCount });
         break;
       }
 

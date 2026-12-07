@@ -1,12 +1,10 @@
-import { parseUtarHtml } from '@clashfree/core';
 import {
-  buildUnitRegPageRequest,
   detectUnitRegBlockReason,
   extractOverviewHtml,
   extractTrimesterLabel,
+  submitUnitRegPageForm,
 } from './pagination.js';
 import {
-  MAX_UNITREG_PAGES,
   UNITREG_LOGOUT_PATH,
   UNITREG_SCHEDULE_PATH,
   type ActiveSyncSession,
@@ -15,7 +13,13 @@ import {
 
 const PILL_ID = 'clashfree-unitreg-pill';
 
-function ensureFloatingPill(text: string, buttonLabel?: string, onButtonClick?: () => void): void {
+interface PillButton {
+  label: string;
+  primary?: boolean;
+  onClick: () => void;
+}
+
+function renderFloatingPill(title: string, subtitle?: string, buttons: PillButton[] = []): void {
   let root = document.getElementById(PILL_ID);
   if (!root) {
     root = document.createElement('div');
@@ -26,31 +30,37 @@ function ensureFloatingPill(text: string, buttonLabel?: string, onButtonClick?: 
       right: '20px',
       zIndex: '2147483647',
       fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif',
-      background: 'rgba(255, 255, 255, 0.88)',
-      backdropFilter: 'blur(20px) saturate(180%)',
-      WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+      background: 'rgba(255, 255, 255, 0.92)',
+      backdropFilter: 'blur(22px) saturate(185%)',
+      WebkitBackdropFilter: 'blur(22px) saturate(185%)',
       border: '1px solid rgba(15, 23, 42, 0.14)',
-      boxShadow: '0 12px 32px rgba(15, 23, 42, 0.18)',
-      borderRadius: '9999px',
-      padding: '10px 16px',
+      boxShadow: '0 14px 36px rgba(15, 23, 42, 0.22)',
+      borderRadius: '22px',
+      padding: '12px 16px',
       display: 'flex',
-      alignItems: 'center',
-      gap: '10px',
+      flexDirection: 'column',
+      gap: '8px',
       color: '#0f172a',
       fontSize: '12px',
-      fontWeight: '600',
-      maxWidth: '480px',
+      maxWidth: '420px',
     });
     document.body.appendChild(root);
   }
 
   root.innerHTML = '';
 
+  const topRow = document.createElement('div');
+  Object.assign(topRow.style, {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+  });
+
   const badge = document.createElement('span');
   badge.textContent = 'CF';
   Object.assign(badge.style, {
-    width: '24px',
-    height: '24px',
+    width: '26px',
+    height: '26px',
     borderRadius: '50%',
     background: '#007aff',
     color: '#ffffff',
@@ -61,226 +71,213 @@ function ensureFloatingPill(text: string, buttonLabel?: string, onButtonClick?: 
     fontWeight: '700',
     flexShrink: '0',
   });
-  root.appendChild(badge);
+  topRow.appendChild(badge);
 
-  const msg = document.createElement('span');
-  msg.textContent = text;
-  root.appendChild(msg);
+  const textCol = document.createElement('div');
+  const titleEl = document.createElement('div');
+  titleEl.textContent = title;
+  titleEl.style.fontWeight = '700';
+  titleEl.style.lineHeight = '1.3';
+  textCol.appendChild(titleEl);
 
-  if (buttonLabel && onButtonClick) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = buttonLabel;
-    Object.assign(btn.style, {
-      border: 'none',
-      borderRadius: '9999px',
-      background: '#007aff',
-      color: '#ffffff',
-      padding: '6px 12px',
-      fontSize: '12px',
-      fontWeight: '600',
-      cursor: 'pointer',
-      whiteSpace: 'nowrap',
+  if (subtitle) {
+    const subEl = document.createElement('div');
+    subEl.textContent = subtitle;
+    subEl.style.fontSize = '11px';
+    subEl.style.color = '#475569';
+    subEl.style.marginTop = '2px';
+    subEl.style.lineHeight = '1.35';
+    textCol.appendChild(subEl);
+  }
+
+  topRow.appendChild(textCol);
+  root.appendChild(topRow);
+
+  if (buttons.length > 0) {
+    const btnRow = document.createElement('div');
+    Object.assign(btnRow.style, {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '6px',
+      paddingLeft: '36px',
     });
-    btn.addEventListener('click', onButtonClick);
-    root.appendChild(btn);
+
+    for (const b of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = b.label;
+      Object.assign(btn.style, {
+        border: b.primary ? 'none' : '1px solid rgba(15, 23, 42, 0.14)',
+        borderRadius: '9999px',
+        background: b.primary ? '#007aff' : 'rgba(255, 255, 255, 0.85)',
+        color: b.primary ? '#ffffff' : '#0f172a',
+        padding: '6px 12px',
+        fontSize: '12px',
+        fontWeight: '600',
+        cursor: 'pointer',
+        whiteSpace: 'nowrap',
+      });
+      btn.addEventListener('click', b.onClick);
+      btnRow.appendChild(btn);
+    }
+
+    root.appendChild(btnRow);
   }
 }
 
-/**
- * Unconditionally probes `frmRefresh` pages 1, 2, 3, ... via same-origin `fetch()`
- * without relying on fragile pagination link markup (e.g. `javascript:changePage`).
- * Stops cleanly as soon as a probed page returns 0 new courses or duplicates already-seen slots.
- */
-async function collectAllPagesViaFrmRefresh(
-  initialPageNum: number,
-  initialFullHtml: string
-): Promise<{ pageCount: number; courseCount: number }> {
-  const seenCourseKeys = new Set<string>();
-  const seenSlotIds = new Set<string>();
-  let recordedPages = 0;
+function getCurrentPageNumber(): number {
+  const fromInput = document.querySelector<HTMLInputElement>(
+    'form[name="frmRefresh"] input[name="reqCPage"], input[name="reqCPage"]'
+  )?.value;
+  const fromUrl = new URLSearchParams(window.location.search).get('reqCPage');
+  const parsed = parseInt(fromInput ?? fromUrl ?? '1', 10);
+  return !Number.isNaN(parsed) && parsed >= 1 ? parsed : 1;
+}
 
-  const inspectAndRecord = async (pageNum: number, rawHtml: string): Promise<boolean> => {
-    const overview = extractOverviewHtml(rawHtml);
-    const parsed = parseUtarHtml(overview);
-    if (parsed.courses.length === 0) {
-      return false;
-    }
+async function finishAndSendToClashFree(fullHtml: string, settings: ExtensionSettings): Promise<void> {
+  const trimesterLabel = extractTrimesterLabel(fullHtml);
+  renderFloatingPill('Sending all captured courses to ClashFree…');
+  const finishRes = (await chrome.runtime.sendMessage({
+    type: 'FINISH_SYNC',
+    trimesterLabel,
+  })) as { courseCount: number; pageCount: number; autoLogout: boolean };
 
-    // Check if this page contributes any new course OR any new slot option (handles courses split across page breaks!)
-    let foundNew = false;
-    for (const c of parsed.courses) {
-      if (!seenCourseKeys.has(c.code)) {
-        seenCourseKeys.add(c.code);
-        foundNew = true;
-      }
-      for (const comp of c.components) {
-        for (const opt of comp.options) {
-          if (!seenSlotIds.has(opt.id)) {
-            seenSlotIds.add(opt.id);
-            foundNew = true;
-          }
-        }
-      }
-    }
-
-    if (!foundNew) {
-      return false;
-    }
-
-    recordedPages++;
-    await chrome.runtime.sendMessage({
-      type: 'RECORD_PAGE_HTML',
-      pageNumber: recordedPages,
-      html: overview,
-    });
-    return true;
-  };
-
-  // 1. Record the currently loaded page first
-  const currentOverview = document.getElementById('overviewSector')?.outerHTML || initialFullHtml;
-  await inspectAndRecord(initialPageNum, currentOverview);
-  ensureFloatingPill(`Page ${initialPageNum}: ${seenCourseKeys.size} courses found — checking next pages…`);
-
-  // 2. Check if frmRefresh / reqCPage form exists so we can probe pages 1..N
-  const hasFrmRefresh = Boolean(
-    document.forms.namedItem('frmRefresh') ||
-      document.querySelector('input[name="reqCPage"], select[name="reqCPage"]')
+  renderFloatingPill(
+    `Sent ${finishRes.courseCount} courses (${finishRes.pageCount} page${finishRes.pageCount === 1 ? '' : 's'})!`,
+    'Switched to your ClashFree tab.'
   );
 
-  if (!hasFrmRefresh) {
-    return { pageCount: recordedPages, courseCount: seenCourseKeys.size };
+  if (finishRes.autoLogout ?? settings.autoLogout) {
+    setTimeout(() => {
+      window.location.href = `${window.location.origin}${UNITREG_LOGOUT_PATH}`;
+    }, 800);
   }
-
-  // 3. Probe pages sequentially starting from Page 1 (skipping initialPageNum which is already recorded)
-  for (let page = 1; page <= MAX_UNITREG_PAGES; page++) {
-    if (page === initialPageNum) continue;
-
-    ensureFloatingPill(`Scanning Page ${page} (${seenCourseKeys.size} courses found so far)…`);
-
-    try {
-      const req = buildUnitRegPageRequest(document, window.location.href, page);
-      const resp = await fetch(req.url, {
-        method: req.method,
-        credentials: 'include',
-        body: req.body,
-      });
-
-      if (!resp.ok) break;
-      const html = await resp.text();
-
-      const added = await inspectAndRecord(page, html);
-      if (!added) {
-        // Reached end of pages (empty table or wrapped/repeated page)
-        if (page > initialPageNum) {
-          break;
-        }
-      }
-    } catch {
-      break;
-    }
-  }
-
-  return { pageCount: recordedPages, courseCount: seenCourseKeys.size };
 }
 
-async function runCollector(session: ActiveSyncSession, settings: ExtensionSettings): Promise<void> {
+async function runCollector(
+  session: ActiveSyncSession,
+  settings: ExtensionSettings
+): Promise<void> {
   const url = window.location.href;
   const isLogin = url.toLowerCase().includes('login');
   const isLogout = url.toLowerCase().includes('logout');
   const isSchedule = url.toLowerCase().includes('masterschedule');
 
   if (isLogout) {
-    ensureFloatingPill('Synced all offered courses to ClashFree & logged out safely.');
+    renderFloatingPill('Synced to ClashFree & logged out safely.');
     return;
   }
 
-  // NEVER touch or inspect login form inputs — wait patiently for user to sign in on UTAR's own page
+  // NEVER read login form fields
   if (isLogin) {
-    if (session.armed) {
-      ensureFloatingPill('Log in to UTAR — ClashFree will auto-sync all pages right after.');
-    } else {
-      ensureFloatingPill('ClashFree ready. Log in to sync offered courses.');
-    }
-    return;
-  }
-
-  // User is logged in! If armed and not on masterSchedule.jsp yet, navigate there automatically
-  if (!isSchedule) {
-    if (session.armed) {
-      ensureFloatingPill('Logged in! Opening Course Timetable Preview…');
-      window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
-    } else {
-      ensureFloatingPill('Sync all offered courses to ClashFree?', 'Sync Now', async () => {
-        await chrome.runtime.sendMessage({ type: 'START_UNITREG_SYNC', openTab: false });
-        window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
-      });
-    }
-    return;
-  }
-
-  // On masterSchedule.jsp
-  const fullHtml = document.body.innerHTML;
-  const blockReason = detectUnitRegBlockReason(fullHtml);
-  const currentReqCPage = parseInt(
-    document.querySelector<HTMLInputElement>('form[name="frmRefresh"] input[name="reqCPage"]')?.value ??
-      new URLSearchParams(window.location.search).get('reqCPage') ??
-      '1',
-    10
-  );
-  const currentPageNum = !Number.isNaN(currentReqCPage) && currentReqCPage >= 1 ? currentReqCPage : 1;
-
-  if (!session.armed) {
-    ensureFloatingPill(
-      blockReason ? `ClashFree: ${blockReason}` : 'Course Timetable Preview ready',
-      blockReason ? undefined : 'Send All Pages to ClashFree',
-      blockReason
-        ? undefined
-        : async () => {
-            await chrome.runtime.sendMessage({ type: 'START_UNITREG_SYNC', openTab: false });
-            const refreshed = (await chrome.runtime.sendMessage({ type: 'GET_SYNC_SESSION' })) as {
-              session: ActiveSyncSession;
-              settings: ExtensionSettings;
-            };
-            await runCollector(refreshed.session, refreshed.settings);
-          }
+    renderFloatingPill(
+      session.armed ? 'ClashFree Sync Armed' : 'ClashFree Sync Ready',
+      'Log in on UTAR’s site — ClashFree will auto-capture every schedule page you open.'
     );
     return;
   }
 
-  if (blockReason) {
-    await chrome.runtime.sendMessage({ type: 'CANCEL_SYNC', reason: blockReason });
-    const bodyHtml = document.getElementById('overviewSector')?.outerHTML || fullHtml;
-    ensureFloatingPill(`${blockReason}`, 'Sync Page Anyway', async () => {
-      await chrome.runtime.sendMessage({ type: 'RECORD_PAGE_HTML', pageNumber: 1, html: bodyHtml });
-      await chrome.runtime.sendMessage({
-        type: 'FINISH_SYNC',
-        trimesterLabel: extractTrimesterLabel(fullHtml),
-      });
-      ensureFloatingPill('Sent page to ClashFree!');
-    });
+  // Logged in, not yet on masterSchedule.jsp
+  if (!isSchedule) {
+    if (session.armed) {
+      renderFloatingPill('Opening Course Timetable Preview…');
+      window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
+    } else {
+      renderFloatingPill(
+        'ClashFree Ready',
+        'Open Course Timetable Preview to capture all offered courses.',
+        [
+          {
+            label: 'Open Timetable Preview',
+            primary: true,
+            onClick: async () => {
+              await chrome.runtime.sendMessage({ type: 'START_UNITREG_SYNC', openTab: false });
+              window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
+            },
+          },
+        ]
+      );
+    }
     return;
   }
 
-  await collectAllPagesViaFrmRefresh(currentPageNum, fullHtml);
+  // On masterSchedule.jsp — ALWAYS auto-capture the current visible page into the multi-page basket!
+  const fullHtml = document.body.innerHTML;
+  const blockReason = detectUnitRegBlockReason(fullHtml);
+  const pageNum = getCurrentPageNumber();
+  const overviewHtml = document.getElementById('overviewSector')?.outerHTML || extractOverviewHtml(fullHtml);
 
-  // All pages collected — finalize sync & hand off to ClashFree
-  const trimesterLabel = extractTrimesterLabel(fullHtml);
-  ensureFloatingPill('Finalizing & opening ClashFree…');
-  const finishRes = (await chrome.runtime.sendMessage({
-    type: 'FINISH_SYNC',
-    trimesterLabel,
-  })) as { courseCount: number; pageCount: number; autoLogout: boolean };
+  if (blockReason) {
+    renderFloatingPill('ClashFree', blockReason, [
+      {
+        label: 'Force Capture Page',
+        onClick: async () => {
+          const rec = (await chrome.runtime.sendMessage({
+            type: 'RECORD_PAGE_HTML',
+            pageNumber: pageNum,
+            html: overviewHtml,
+          })) as { courseCount: number; pageCount: number };
+          renderFloatingPill(
+            `Captured ${rec.courseCount} courses (${rec.pageCount} page${rec.pageCount === 1 ? '' : 's'})`,
+            'Click Send to ClashFree when done.',
+            [
+              {
+                label: `Send ${rec.courseCount} Courses to ClashFree`,
+                primary: true,
+                onClick: () => void finishAndSendToClashFree(fullHtml, settings),
+              },
+            ]
+          );
+        },
+      },
+    ]);
+    return;
+  }
 
-  ensureFloatingPill(
-    `Synced ${finishRes.courseCount} offered courses (${finishRes.pageCount} page${finishRes.pageCount === 1 ? '' : 's'}) to ClashFree!`
+  // Auto-record THIS page into the basket (deduplicated by pageNum in background.ts!)
+  const rec = (await chrome.runtime.sendMessage({
+    type: 'RECORD_PAGE_HTML',
+    pageNumber: pageNum,
+    html: overviewHtml,
+  })) as { courseCount: number; pageCount: number };
+
+  const hasFrmRefresh = Boolean(
+    document.forms.namedItem('frmRefresh') || document.querySelector('input[name="reqCPage"]')
   );
 
-  if (finishRes.autoLogout ?? settings.autoLogout) {
-    setTimeout(() => {
-      window.location.href = `${window.location.origin}${UNITREG_LOGOUT_PATH}`;
-    }, 600);
+  const buttons: PillButton[] = [
+    {
+      label: `Send ${rec.courseCount} Courses to ClashFree`,
+      primary: true,
+      onClick: () => void finishAndSendToClashFree(fullHtml, settings),
+    },
+  ];
+
+  if (hasFrmRefresh) {
+    buttons.push({
+      label: `Next Page (${pageNum + 1}) →`,
+      onClick: () => {
+        renderFloatingPill(`Loading Page ${pageNum + 1}…`, `Basket has ${rec.courseCount} courses so far.`);
+        submitUnitRegPageForm(document, pageNum + 1);
+      },
+    });
   }
+
+  if (rec.pageCount > 1) {
+    buttons.push({
+      label: 'Reset Basket',
+      onClick: async () => {
+        await chrome.runtime.sendMessage({ type: 'CANCEL_SYNC' });
+        window.location.reload();
+      },
+    });
+  }
+
+  renderFloatingPill(
+    `Page ${pageNum} captured · Total: ${rec.courseCount} courses (${rec.pageCount} page${rec.pageCount === 1 ? '' : 's'})`,
+    'Click Page 2, 3, 4 on UnitReg (or Next Page →) — each page auto-adds to your basket. Hit Send when done!',
+    buttons
+  );
 }
 
 void (async () => {
@@ -298,6 +295,6 @@ void (async () => {
     };
     await runCollector(session, res.settings);
   } catch {
-    // Extension context invalidated during reload — ignore cleanly
+    // Ignore if extension reloaded
   }
 })();

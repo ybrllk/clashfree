@@ -9,6 +9,7 @@ export const MAX_UNITREG_PAGES = 25;
 
 export interface ActiveSyncSession {
   armed: boolean;
+  autoStep?: boolean;
   startedAt: number;
   currentPage: number;
   pagesHtml: string[];
@@ -35,7 +36,7 @@ export interface ExtensionStorageState {
 }
 
 export type RuntimeMessage =
-  | { type: 'START_UNITREG_SYNC'; targetUrl?: string; openTab?: boolean }
+  | { type: 'START_UNITREG_SYNC'; targetUrl?: string; openTab?: boolean; autoStep?: boolean }
   | { type: 'GET_SYNC_SESSION' }
   | { type: 'RECORD_PAGE_HTML'; pageNumber: number; html: string }
   | { type: 'FINISH_SYNC'; trimesterLabel?: string }
