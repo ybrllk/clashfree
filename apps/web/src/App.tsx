@@ -41,7 +41,7 @@ export function App() {
     <div className="min-h-screen px-3 sm:px-5 py-4">
       <div className="max-w-[1440px] mx-auto space-y-4">
         <TopBar
-          onOpenImport={() => setImportModalState({ open: true, tab: 'html' })}
+          onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })}
           onOpenFriends={() => setFriendsOpen(true)}
           onOpenExport={() => setExportOpen(true)}
         />

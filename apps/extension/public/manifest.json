@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "ClashFree — UTAR UnitReg Sync",
+  "version": "0.1.0",
+  "description": "1-click sync & offered-course verification from UTAR UnitReg straight into ClashFree — zero password handling.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ClashFree UTAR UnitReg Sync",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "permissions": ["storage", "tabs"],
+  "host_permissions": [
+    "https://unitreg.utar.edu.my/*",
+    "http://unitreg.utar.edu.my/*",
+    "https://ybrllk.github.io/clashfree/*",
+    "https://*.pages.dev/*",
+    "http://localhost:5173/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://unitreg.utar.edu.my/portal/courseRegStu/*",
+        "http://unitreg.utar.edu.my/portal/courseRegStu/*"
+      ],
+      "js": ["content-unitreg.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://ybrllk.github.io/clashfree/*",
+        "https://*.pages.dev/*",
+        "http://localhost:5173/*"
+      ],
+      "js": ["content-clashfree.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

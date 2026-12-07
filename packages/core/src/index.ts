@@ -2,6 +2,7 @@ export * from './types.js';
 export * from './bitmask.js';
 export * from './parsers/utarHtmlParser.js';
 export * from './parsers/adapters.js';
+export * from './parsers/verifyDiff.js';
 export * from './solver/scorer.js';
 export * from './solver/solver.js';
 export * from './solver/clashExplainer.js';

@@ -23,6 +23,7 @@ import {
 import { usePlannerStore, type PlanSlotKey } from '../store/usePlannerStore';
 import { getCourseColor } from '../styles/colors';
 import { ClashExplainerBanner } from './ClashExplainerBanner';
+import { VerificationBanner } from './VerificationBanner';
 
 const ROW_HEIGHT_PX = 28; // Height per 30-min tick
 
@@ -381,6 +382,9 @@ export function TimetableGrid() {
           )}
         </div>
       </div>
+
+      {/* Live UnitReg Verification Diff Banner */}
+      <VerificationBanner />
 
       {/* Clash Explainer Banner (only when 0 timetables match) */}
       <ClashExplainerBanner />

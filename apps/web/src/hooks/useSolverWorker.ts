@@ -19,8 +19,8 @@ export function useSolverWorker(): void {
   const showFriendOverlay = usePlannerStore((s) => s.showFriendOverlay);
   const setSolving = usePlannerStore((s) => s.setSolving);
   const setSolveOutput = usePlannerStore((s) => s.setSolveOutput);
-  const importCourses = usePlannerStore((s) => s.importCourses);
-  const markExtensionSynced = usePlannerStore((s) => s.markExtensionSynced);
+  const applyVerifiedUnitRegSync = usePlannerStore((s) => s.applyVerifiedUnitRegSync);
+  const setExtensionDetected = usePlannerStore((s) => s.setExtensionDetected);
   const addFriend = usePlannerStore((s) => s.addFriend);
   const showToast = usePlannerStore((s) => s.showToast);
 
@@ -81,32 +81,44 @@ export function useSolverWorker(): void {
     setSolving,
   ]);
 
-  // Listen for Milestone 2 Chrome/Edge MV3 Extension bridge messages
+  // Listen for Chrome/Edge MV3 Extension readiness & live UnitReg sync payloads
   useEffect(() => {
+    if (document.documentElement.dataset.clashfreeExtension === '1') {
+      setExtensionDetected(true);
+    }
+    window.postMessage({ type: 'CLASHFREE_PING_EXTENSION' }, window.location.origin);
+
     const handleMessage = (event: MessageEvent) => {
-      const data = event.data as ExtensionSyncPayload | undefined;
-      if (!data || data.type !== 'CLASHFREE_EXTENSION_SYNC' || data.version !== 1) return;
+      if (event.source !== window) return;
+      const raw = event.data as { type?: string; version?: number } | undefined;
+      if (!raw || typeof raw.type !== 'string') return;
+
+      if (raw.type === 'CLASHFREE_EXTENSION_READY') {
+        setExtensionDetected(true);
+        return;
+      }
+
+      if (raw.type !== 'CLASHFREE_EXTENSION_SYNC' || raw.version !== 1) return;
+      const data = raw as ExtensionSyncPayload;
 
       if (data.courses && data.courses.length > 0) {
-        importCourses(data.courses, true, true);
-        markExtensionSynced(data.verifiedAt, data.trimesterLabel);
-        showToast(`Synced ${data.courses.length} verified courses from UTAR UnitReg`);
+        applyVerifiedUnitRegSync(data.courses, data.verifiedAt, data.trimesterLabel);
+        showToast(`Verified ${data.courses.length} offered courses from UTAR UnitReg`);
         return;
       }
 
       if (data.htmlPages && data.htmlPages.length > 0) {
         const parsed = parseUtarHtmlPages(data.htmlPages);
         if (parsed.courses.length > 0) {
-          importCourses(parsed.courses, true, true);
-          markExtensionSynced(data.verifiedAt, data.trimesterLabel);
-          showToast(`Synced ${parsed.courses.length} verified courses from UTAR UnitReg`);
+          applyVerifiedUnitRegSync(parsed.courses, data.verifiedAt, data.trimesterLabel);
+          showToast(`Verified ${parsed.courses.length} offered courses from UTAR UnitReg`);
         }
       }
     };
 
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [importCourses, markExtensionSynced, showToast]);
+  }, [applyVerifiedUnitRegSync, setExtensionDetected, showToast]);
 
   // Auto-detect incoming shared timetable link in URL hash (#plan=... or #friend=...)
   useEffect(() => {

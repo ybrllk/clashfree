@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClashFree Sync</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="card">
+      <div class="header">
+        <div class="logo">CF</div>
+        <div>
+          <div class="title">ClashFree Sync</div>
+          <div class="subtitle">UTAR UnitReg Companion</div>
+        </div>
+      </div>
+
+      <div id="status-box" class="status-box">
+        <div id="status-title" class="status-title">Ready to sync</div>
+        <div id="status-desc" class="status-desc">
+          Log in on UTAR&apos;s official site — ClashFree never reads your password.
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-sync-unitreg" type="button" class="btn-primary">
+          Open UTAR UnitReg &amp; Sync
+        </button>
+        <button id="btn-open-app" type="button" class="btn-secondary">
+          Open ClashFree Web App
+        </button>
+      </div>
+
+      <div class="settings">
+        <label class="toggle-row">
+          <input id="chk-auto-logout" type="checkbox" checked />
+          <span>Auto-logout UnitReg after sync (recommended)</span>
+        </label>
+
+        <label class="url-field">
+          <span>ClashFree Target URL</span>
+          <input
+            id="input-target-url"
+            type="url"
+            placeholder="https://ybrllk.github.io/clashfree/"
+          />
+        </label>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

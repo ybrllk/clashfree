@@ -1,0 +1,194 @@
+import { parseUtarHtmlPages, type ExtensionSyncPayload } from '@clashfree/core';
+import {
+  DEFAULT_CLASHFREE_URL,
+  UNITREG_LOGIN_URL,
+  type ActiveSyncSession,
+  type ExtensionSettings,
+  type ExtensionStorageState,
+  type RuntimeMessage,
+} from './protocol.js';
+
+const DEFAULT_SETTINGS: ExtensionSettings = {
+  autoLogout: true,
+  targetUrl: DEFAULT_CLASHFREE_URL,
+};
+
+async function getState(): Promise<ExtensionStorageState> {
+  const data = (await chrome.storage.local.get([
+    'syncSession',
+    'pendingPayload',
+    'settings',
+    'lastSync',
+  ])) as ExtensionStorageState;
+  return {
+    syncSession: data.syncSession ?? null,
+    pendingPayload: data.pendingPayload ?? null,
+    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+    lastSync: data.lastSync ?? null,
+  };
+}
+
+async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: string): Promise<void> {
+  await chrome.storage.local.set({ pendingPayload: payload });
+
+  // Look for an already-open ClashFree tab (GitHub Pages, Cloudflare Pages, or localhost)
+  const tabs = await chrome.tabs.query({});
+  const normalizedTarget = targetUrl.replace(/\/$/, '');
+  const existing = tabs.find(
+    (t) =>
+      t.url &&
+      (t.url.startsWith(normalizedTarget) ||
+        t.url.includes('ybrllk.github.io/clashfree') ||
+        t.url.includes('localhost:5173'))
+  );
+
+  if (existing && existing.id !== undefined) {
+    await chrome.tabs.update(existing.id, { active: true });
+    if (existing.windowId !== undefined) {
+      await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
+    }
+    // Attempt immediate push to content-clashfree.ts (if not ready yet, it will consume pendingPayload on load)
+    chrome.tabs.sendMessage(existing.id, { type: 'DELIVER_SYNC_PAYLOAD', payload }).catch(() => {});
+  } else {
+    await chrome.tabs.create({ url: targetUrl });
+  }
+}
+
+chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
+  void (async () => {
+    const state = await getState();
+    const settings = state.settings ?? DEFAULT_SETTINGS;
+
+    switch (message.type) {
+      case 'START_UNITREG_SYNC': {
+        const targetUrl = message.targetUrl || settings.targetUrl || DEFAULT_CLASHFREE_URL;
+        const session: ActiveSyncSession = {
+          armed: true,
+          startedAt: Date.now(),
+          currentPage: 1,
+          pagesHtml: [],
+          targetUrl,
+        };
+        await chrome.storage.local.set({
+          syncSession: session,
+          settings: { ...settings, targetUrl },
+        });
+        if (message.openTab !== false) {
+          await chrome.tabs.create({ url: UNITREG_LOGIN_URL });
+        }
+        sendResponse({ ok: true, session });
+        break;
+      }
+
+      case 'GET_SYNC_SESSION': {
+        // Expire stale armed sessions after 15 minutes
+        let session = state.syncSession ?? null;
+        if (session && Date.now() - session.startedAt > 15 * 60 * 1000) {
+          session = null;
+          await chrome.storage.local.set({ syncSession: null });
+        }
+        sendResponse({ ok: true, session, settings });
+        break;
+      }
+
+      case 'RECORD_PAGE_HTML': {
+        const session: ActiveSyncSession = state.syncSession ?? {
+          armed: true,
+          startedAt: Date.now(),
+          currentPage: message.pageNumber,
+          pagesHtml: [],
+          targetUrl: settings.targetUrl,
+        };
+        const pages = [...session.pagesHtml];
+        pages[message.pageNumber - 1] = message.html;
+        const updated: ActiveSyncSession = {
+          ...session,
+          currentPage: message.pageNumber,
+          pagesHtml: pages,
+        };
+        await chrome.storage.local.set({ syncSession: updated });
+        sendResponse({ ok: true, pageCount: pages.filter(Boolean).length });
+        break;
+      }
+
+      case 'FINISH_SYNC': {
+        const session = state.syncSession;
+        const pages = (session?.pagesHtml ?? []).filter(Boolean);
+        const parsed = parseUtarHtmlPages(pages);
+        const verifiedAt = new Date().toISOString();
+
+        const payload: ExtensionSyncPayload = {
+          type: 'CLASHFREE_EXTENSION_SYNC',
+          version: 1,
+          source: 'utar-unitreg',
+          trimesterLabel: message.trimesterLabel || `UTAR UnitReg Verified (${parsed.courses.length} courses)`,
+          courses: parsed.courses,
+          htmlPages: pages,
+          verifiedAt,
+        };
+
+        await chrome.storage.local.set({
+          syncSession: null,
+          lastSync: {
+            verifiedAt,
+            courseCount: parsed.courses.length,
+            pageCount: pages.length,
+            trimesterLabel: payload.trimesterLabel,
+          },
+        });
+
+        await deliverToClashFreeTab(payload, session?.targetUrl || settings.targetUrl);
+        sendResponse({
+          ok: true,
+          courseCount: parsed.courses.length,
+          pageCount: pages.length,
+          autoLogout: settings.autoLogout,
+        });
+        break;
+      }
+
+      case 'CANCEL_SYNC': {
+        await chrome.storage.local.set({ syncSession: null });
+        sendResponse({ ok: true });
+        break;
+      }
+
+      case 'CONSUME_PENDING_PAYLOAD': {
+        const payload = state.pendingPayload ?? null;
+        if (payload) {
+          await chrome.storage.local.set({ pendingPayload: null });
+        }
+        sendResponse({ ok: true, payload });
+        break;
+      }
+
+      case 'GET_STATUS': {
+        sendResponse({
+          ok: true,
+          settings,
+          lastSync: state.lastSync ?? null,
+          armed: Boolean(state.syncSession?.armed),
+        });
+        break;
+      }
+
+      case 'UPDATE_SETTINGS': {
+        const nextSettings: ExtensionSettings = {
+          ...settings,
+          ...message.settings,
+        };
+        await chrome.storage.local.set({ settings: nextSettings });
+        sendResponse({ ok: true, settings: nextSettings });
+        break;
+      }
+
+      case 'OPEN_CLASHFREE': {
+        await chrome.tabs.create({ url: settings.targetUrl || DEFAULT_CLASHFREE_URL });
+        sendResponse({ ok: true });
+        break;
+      }
+    }
+  })();
+
+  return true; // Keep message channel open for async sendResponse
+});

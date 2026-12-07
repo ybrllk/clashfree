@@ -32,9 +32,17 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
   const savedPlans = usePlannerStore((s) => s.savedPlans);
   const fullSlots = usePlannerStore((s) => s.fullSlots);
   const stats = usePlannerStore((s) => s.stats);
+  const extensionDetected = usePlannerStore((s) => s.extensionDetected);
+  const lastExtensionSyncAt = usePlannerStore((s) => s.lastExtensionSyncAt);
+  const showToast = usePlannerStore((s) => s.showToast);
 
   const savedCount = Object.keys(savedPlans).length;
   const visibleFriendCount = friends.filter((f) => f.visible).length;
+
+  const triggerUnitRegSync = () => {
+    window.postMessage({ type: 'CLASHFREE_REQUEST_UNITREG_SYNC' }, window.location.origin);
+    showToast('Opening UTAR UnitReg — log in to auto-sync offered courses');
+  };
 
   return (
     <header className="glass-island rounded-[28px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -47,7 +55,18 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
           CF
         </div>
         <div className="min-w-0">
-          <h1 className="text-base font-bold tracking-tight leading-tight truncate">ClashFree</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-base font-bold tracking-tight leading-tight truncate">ClashFree</h1>
+            {lastExtensionSyncAt && (
+              <span
+                className="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
+                title={`Verified against UTAR UnitReg at ${new Date(lastExtensionSyncAt).toLocaleString()}`}
+              >
+                UnitReg Verified
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
             <span className="truncate">{trimesterLabel}</span>
             {stats && (
@@ -113,6 +132,18 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
 
       {/* Right Utility Actions */}
       <div className="flex items-center gap-2 flex-wrap">
+        {extensionDetected && (
+          <button
+            id="btn-topbar-unitreg-sync"
+            type="button"
+            onClick={triggerUnitRegSync}
+            className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+          >
+            <span>Sync UnitReg</span>
+          </button>
+        )}
+
         <button
           id="btn-open-import"
           type="button"

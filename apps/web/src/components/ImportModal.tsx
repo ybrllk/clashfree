@@ -34,6 +34,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const resetToDemoCatalog = usePlannerStore((s) => s.resetToDemoCatalog);
   const setTrimesterLabel = usePlannerStore((s) => s.setTrimesterLabel);
   const lastExtensionSyncAt = usePlannerStore((s) => s.lastExtensionSyncAt);
+  const extensionDetected = usePlannerStore((s) => s.extensionDetected);
   const showToast = usePlannerStore((s) => s.showToast);
 
   const [tab, setTab] = useState<'html' | 'manual' | 'demo'>(initialTab);
@@ -114,9 +115,9 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
         {/* Segmented Modal Tabs */}
         <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1">
           {[
+            { id: 'demo' as const, label: 'UnitReg Live Sync', icon: Puzzle },
             { id: 'html' as const, label: 'UTAR HTML (UnitReg / FGO)', icon: FileCode2 },
             { id: 'manual' as const, label: 'Manual Course Builder', icon: Plus },
-            { id: 'demo' as const, label: 'Demo & Extension Sync', icon: Puzzle },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -388,27 +389,83 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
           </div>
         )}
 
-        {/* TAB 3: DEMO DATASET & EXTENSION BRIDGE */}
+        {/* TAB 3: LIVE UNITREG EXTENSION SYNC & DEMO */}
         {tab === 'demo' && (
           <div className="space-y-3 text-xs">
-            <div className="p-4 rounded-2xl space-y-2" style={{ background: 'var(--pill-bg)' }}>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-sm">UTAR UnitReg Chrome / Edge Extension Bridge</span>
+            <div className="p-4 rounded-2xl space-y-3" style={{ background: 'var(--pill-bg)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-sm">UTAR UnitReg Live Sync (Chrome / Edge Extension)</span>
                 <span
-                  className="px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1"
-                  style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
+                  className="px-2.5 py-0.5 rounded-full font-semibold inline-flex items-center gap-1"
+                  style={
+                    extensionDetected
+                      ? { background: 'var(--success-bg)', color: 'var(--success)' }
+                      : { background: 'var(--warning-bg)', color: 'var(--warning)' }
+                  }
                 >
                   <CheckCircle2 className="w-3 h-3" />
-                  Listening
+                  {extensionDetected ? 'Extension Connected' : 'Extension Not Installed'}
                 </span>
               </div>
+
               <p style={{ color: 'var(--text-secondary)' }}>
-                This web app is wired to receive verified multi-page course payloads directly from the Milestone 2 Manifest V3 extension via{' '}
-                <code className="font-mono">CLASHFREE_EXTENSION_SYNC</code> — zero password handling, zero CORS hacks.
+                Log in directly on UTAR&apos;s official <code className="font-mono">unitreg.utar.edu.my</code> site
+                (ClashFree never sees your password). The extension automatically collects every page of{' '}
+                <code className="font-mono">masterSchedule.jsp</code>, verifies all offered courses, and syncs them back here.
               </p>
-              {lastExtensionSyncAt && (
-                <div className="font-mono" style={{ color: 'var(--success)' }}>
-                  Last verified sync: {lastExtensionSyncAt}
+
+              {extensionDetected ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    id="btn-modal-sync-unitreg"
+                    type="button"
+                    onClick={() => {
+                      window.postMessage({ type: 'CLASHFREE_REQUEST_UNITREG_SYNC' }, window.location.origin);
+                      showToast('Opening UTAR UnitReg — log in to auto-sync offered courses');
+                      onClose();
+                    }}
+                    className="px-4 py-2 rounded-full font-semibold cursor-pointer shadow-sm"
+                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                  >
+                    Open UTAR UnitReg &amp; Verify Courses
+                  </button>
+                  {lastExtensionSyncAt && (
+                    <span className="font-mono text-[11px]" style={{ color: 'var(--success)' }}>
+                      Last verified: {new Date(lastExtensionSyncAt).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5 pt-1">
+                  <ol className="list-decimal pl-4 space-y-1" style={{ color: 'var(--text-primary)' }}>
+                    <li>
+                      Download and unzip{' '}
+                      <a
+                        id="link-download-extension"
+                        href="./clashfree-extension.zip"
+                        download="clashfree-extension.zip"
+                        className="font-bold underline"
+                        style={{ color: 'var(--accent)' }}
+                      >
+                        clashfree-extension.zip
+                      </a>
+                    </li>
+                    <li>
+                      Open <code className="font-mono">chrome://extensions</code> (or <code className="font-mono">edge://extensions</code>) and turn on <strong>Developer mode</strong>
+                    </li>
+                    <li>
+                      Click <strong>Load unpacked</strong>, pick the unzipped folder, then refresh this page!
+                    </li>
+                  </ol>
+                  <a
+                    href="./clashfree-extension.zip"
+                    download="clashfree-extension.zip"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-semibold shadow-sm"
+                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                  >
+                    <Upload className="w-3.5 h-3.5 rotate-180" />
+                    <span>Download Chrome / Edge Extension (.zip)</span>
+                  </a>
                 </div>
               )}
             </div>
@@ -428,8 +485,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                   showToast('Restored UTAR 7-course demo catalog');
                   onClose();
                 }}
-                className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reload Demo</span>

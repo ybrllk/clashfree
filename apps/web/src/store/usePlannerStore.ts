@@ -2,6 +2,7 @@ import {
   DEFAULT_DEMO_SELECTED_CODES,
   DEFAULT_WEIGHTS,
   UTAR_DEMO_COURSES,
+  diffCatalogAgainstVerified,
   mergeCourseCatalogs,
   type ClashExplanation,
   type Course,
@@ -11,6 +12,7 @@ import {
   type RelaxationSuggestion,
   type SolveStats,
   type SolverWeights,
+  type VerificationReport,
 } from '@clashfree/core';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -52,6 +54,8 @@ interface PlannerRuntimeState {
   explanation: ClashExplanation | null;
   toastMessage: string | null;
   lastExtensionSyncAt: string | null;
+  extensionDetected: boolean;
+  verificationReport: VerificationReport | null;
 }
 
 interface PlannerActions {
@@ -101,6 +105,9 @@ interface PlannerActions {
   showToast: (msg: string) => void;
   clearToast: () => void;
   markExtensionSynced: (verifiedAt: string, trimesterLabel?: string) => void;
+  setExtensionDetected: (detected: boolean) => void;
+  applyVerifiedUnitRegSync: (courses: Course[], verifiedAt: string, trimesterLabel?: string) => void;
+  dismissVerificationReport: () => void;
 }
 
 export type PlannerStore = PlannerPersistedState & PlannerRuntimeState & PlannerActions;
@@ -132,6 +139,8 @@ export const usePlannerStore = create<PlannerStore>()(
       explanation: null,
       toastMessage: null,
       lastExtensionSyncAt: null,
+      extensionDetected: false,
+      verificationReport: null,
 
       setActiveTab: (activeTab) => set({ activeTab }),
       setTheme: (theme) => set({ theme }),
@@ -400,6 +409,52 @@ export const usePlannerStore = create<PlannerStore>()(
           lastExtensionSyncAt: verifiedAt,
           trimesterLabel: trimesterLabel ?? s.trimesterLabel,
         })),
+
+      setExtensionDetected: (extensionDetected) => set({ extensionDetected }),
+
+      applyVerifiedUnitRegSync: (verifiedCourses, verifiedAt, trimesterLabel) =>
+        set((s) => {
+          const report = diffCatalogAgainstVerified(
+            s.catalog,
+            s.selectedCourseCodes,
+            s.pinnedSlots,
+            verifiedCourses,
+            verifiedAt
+          );
+          const verifiedCodes = new Set(verifiedCourses.map((c) => c.code));
+          const verifiedSlotIds = new Set(
+            verifiedCourses.flatMap((c) => c.components.flatMap((g) => g.options.map((o) => o.id)))
+          );
+
+          let nextSelected = s.selectedCourseCodes.filter((c) => verifiedCodes.has(c));
+          if (nextSelected.length === 0) {
+            nextSelected = verifiedCourses.slice(0, 5).map((c) => c.code);
+          }
+
+          const nextPinned: Record<string, string> = {};
+          for (const [compId, slotId] of Object.entries(s.pinnedSlots)) {
+            if (verifiedSlotIds.has(slotId)) nextPinned[compId] = slotId;
+          }
+
+          const nextReg: Record<string, string> = {};
+          for (const [compId, slotId] of Object.entries(s.registeredSlots)) {
+            if (verifiedSlotIds.has(slotId)) nextReg[compId] = slotId;
+          }
+
+          return {
+            catalog: verifiedCourses,
+            selectedCourseCodes: nextSelected,
+            pinnedSlots: nextPinned,
+            registeredSlots: nextReg,
+            fullSlots: s.fullSlots.filter((id) => verifiedSlotIds.has(id)),
+            lastExtensionSyncAt: verifiedAt,
+            trimesterLabel: trimesterLabel ?? `UTAR UnitReg Verified (${verifiedCourses.length} courses)`,
+            verificationReport: report,
+            selectedPlanIndex: 0,
+          };
+        }),
+
+      dismissVerificationReport: () => set({ verificationReport: null }),
     }),
     {
       name: 'clashfree-workspace-v1',

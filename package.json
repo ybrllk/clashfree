@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter @clashfree/web dev",
-    "build": "pnpm --filter @clashfree/core build && pnpm --filter @clashfree/web build",
-    "test": "pnpm --filter @clashfree/core test",
-    "typecheck": "pnpm --filter @clashfree/core typecheck && pnpm --filter @clashfree/web typecheck"
+    "build": "pnpm --filter @clashfree/core build && pnpm --filter @clashfree/web build && pnpm --filter @clashfree/extension build",
+    "test": "pnpm --filter @clashfree/core test && pnpm --filter @clashfree/extension test",
+    "typecheck": "pnpm --filter @clashfree/core typecheck && pnpm --filter @clashfree/web typecheck && pnpm --filter @clashfree/extension typecheck"
   },
   "packageManager": "pnpm@12.21.0"
 }
