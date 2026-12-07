@@ -24,25 +24,25 @@ export function extractTrimesterLabel(html: string): string | undefined {
 }
 
 /**
- * Detects whether UnitReg returned a blocked/ineligible page (e.g., AA approval missing
- * or course preview window not yet open) rather than a schedule table.
+ * Checks whether a UnitReg page contains a course schedule table (#overviewSector or Day+Time table).
+ * IMPORTANT: Never false-positive on UnitReg navbar links like "Academic Advisor" when a table IS present!
  */
 export function detectUnitRegBlockReason(html: string): string | null {
   const hasOverview = /id\s*=\s*["']overviewSector["']/i.test(html);
   const text = html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').toLowerCase();
+  const hasScheduleTable =
+    hasOverview ||
+    (/<table\b/i.test(html) &&
+      text.includes('day') &&
+      text.includes('time') &&
+      (text.includes('week') || text.includes('room') || text.includes('group')));
 
-  if (text.includes('academic advisor')) {
-    return 'UnitReg indicates you have not met your Academic Advisor (AA) yet.';
+  // If the schedule table is present, ALWAYS sync!
+  if (hasScheduleTable) {
+    return null;
   }
-  if (text.includes('not open') || text.includes('not available') || text.includes('closed')) {
-    if (!hasOverview) {
-      return 'Course Timetable Preview is not open for your account right now.';
-    }
-  }
-  if (!hasOverview && !(text.includes('day') && text.includes('time') && text.includes('week'))) {
-    return 'No course timetable table found on this UnitReg page.';
-  }
-  return null;
+
+  return 'No course timetable table detected on this page yet.';
 }
 
 /**

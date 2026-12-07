@@ -235,11 +235,14 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
       typeRaw = cells[1] ?? '';
       group = cells[2] ?? '1';
 
-      if (dayIdx >= 5) {
-        modeRaw = cells[3] ?? '';
-        classSize = cells[4] ?? '';
-      } else if (dayIdx === 4) {
-        classSize = cells[3] ?? '';
+      // Scan columns between group and day dynamically (handles optional ClassMode, ClassSize, Lecturer columns)
+      for (let k = 3; k < dayIdx; k++) {
+        const val = (cells[k] ?? '').trim();
+        if (/^(f2f|otl|online|physical|hybrid|blended)/i.test(val)) {
+          modeRaw = val;
+        } else if (/^\d{1,4}$/.test(val)) {
+          classSize = val;
+        }
       }
 
       dayRaw = cells[dayIdx] ?? '';

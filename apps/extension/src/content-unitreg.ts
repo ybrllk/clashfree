@@ -145,7 +145,14 @@ async function runCollector(session: ActiveSyncSession, settings: ExtensionSetti
 
   if (blockReason) {
     await chrome.runtime.sendMessage({ type: 'CANCEL_SYNC', reason: blockReason });
-    ensureFloatingPill(`Could not sync: ${blockReason}`);
+    ensureFloatingPill(`${blockReason}`, 'Sync Page Anyway', async () => {
+      await chrome.runtime.sendMessage({ type: 'RECORD_PAGE_HTML', pageNumber: 1, html: bodyHtml });
+      await chrome.runtime.sendMessage({
+        type: 'FINISH_SYNC',
+        trimesterLabel: extractTrimesterLabel(fullHtml),
+      });
+      ensureFloatingPill('Sent page to ClashFree!');
+    });
     return;
   }
 
