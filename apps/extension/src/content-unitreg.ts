@@ -57,20 +57,15 @@ function renderFloatingPill(title: string, subtitle?: string, buttons: PillButto
   });
 
   const badge = document.createElement('span');
-  badge.textContent = 'CF';
   Object.assign(badge.style, {
-    width: '26px',
-    height: '26px',
-    borderRadius: '50%',
-    background: '#007aff',
-    color: '#ffffff',
+    width: '28px',
+    height: '28px',
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: '11px',
-    fontWeight: '700',
     flexShrink: '0',
   });
+  badge.innerHTML = `<svg width="28" height="28" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="cf-pill-top" x1="4" y1="4" x2="124" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0A84FF"/><stop offset="100%" stop-color="#5856D6"/></linearGradient></defs><rect x="4" y="4" width="120" height="120" rx="28" fill="#FFFFFF"/><rect x="4.5" y="4.5" width="119" height="119" rx="27.5" stroke="#0F172A" stroke-opacity="0.12"/><path d="M4 32C4 16.536 16.536 4 32 4H96C111.464 4 124 16.536 124 32V42H4V32Z" fill="url(#cf-pill-top)"/><rect x="34" y="16" width="10" height="14" rx="5" fill="#FFFFFF" fill-opacity="0.92"/><rect x="84" y="16" width="10" height="14" rx="5" fill="#FFFFFF" fill-opacity="0.92"/><rect x="20" y="54" width="42" height="22" rx="6" fill="#007AFF" fill-opacity="0.18"/><rect x="20" y="54" width="6" height="22" rx="3" fill="#007AFF"/><rect x="66" y="54" width="42" height="22" rx="6" fill="#34C759" fill-opacity="0.20"/><rect x="66" y="54" width="6" height="22" rx="3" fill="#34C759"/><rect x="20" y="84" width="60" height="22" rx="6" fill="#AF52DE" fill-opacity="0.18"/><rect x="20" y="84" width="6" height="22" rx="3" fill="#AF52DE"/><rect x="86" y="84" width="22" height="22" rx="6" fill="#FF9500" fill-opacity="0.22"/><rect x="86" y="84" width="6" height="22" rx="3" fill="#FF9500"/></svg>`;
   topRow.appendChild(badge);
 
   const textCol = document.createElement('div');

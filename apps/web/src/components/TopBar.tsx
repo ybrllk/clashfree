@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react';
 import { usePlannerStore, type ActiveTab } from '../store/usePlannerStore';
+import { ClashFreeLogo } from './ClashFreeLogo';
 
 interface TopBarProps {
   onOpenImport: () => void;
@@ -48,12 +49,7 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
     <header className="glass-island rounded-[28px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
       {/* Brand & Context */}
       <div className="flex items-center gap-3 min-w-0">
-        <div
-          className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-sm"
-          style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-        >
-          CF
-        </div>
+        <ClashFreeLogo size={36} className="shrink-0 drop-shadow-sm" />
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="text-base font-bold tracking-tight leading-tight truncate">ClashFree</h1>

@@ -12,7 +12,6 @@ rmSync(distDir, { recursive: true, force: true });
 mkdirSync(distDir, { recursive: true });
 mkdirSync(path.join(distDir, 'icons'), { recursive: true });
 
-// Minimal pure-Node PNG encoder for crisp Apple-blue rounded-square extension icons
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -33,23 +32,37 @@ function pngChunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
+function inRoundedRect(nx, ny, x1, y1, x2, y2, r) {
+  if (nx < x1 || nx > x2 || ny < y1 || ny > y2) return false;
+  const cx = Math.min(Math.max(nx, x1 + r), x2 - r);
+  const cy = Math.min(Math.max(ny, y1 + r), y2 - r);
+  return Math.hypot(nx - cx, ny - cy) <= r;
+}
+
+function blendPixel(bg, fg, alpha) {
+  return [
+    Math.round(bg[0] * (1 - alpha) + fg[0] * alpha),
+    Math.round(bg[1] * (1 - alpha) + fg[1] * alpha),
+    Math.round(bg[2] * (1 - alpha) + fg[2] * alpha),
+  ];
+}
+
+/** Renders the Apple Calendar Glass Tile logo cleanly into a PNG buffer */
 function generateIconPng(size) {
   const raw = Buffer.alloc((size * 4 + 1) * size);
-  const radius = size * 0.24;
-  const cx = size / 2;
-  const cy = size / 2;
+  const pad = 4 / 128;
+  const radius = 28 / 128;
 
   for (let y = 0; y < size; y++) {
     const rowStart = y * (size * 4 + 1);
-    raw[rowStart] = 0; // filter none
-    for (let x = 0; x < size; x++) {
-      const dx = Math.max(Math.abs(x + 0.5 - cx) - (size / 2 - radius), 0);
-      const dy = Math.max(Math.abs(y + 0.5 - cy) - (size / 2 - radius), 0);
-      const dist = Math.hypot(dx, dy);
-      const inside = dist <= radius;
+    raw[rowStart] = 0;
+    const ny = (y + 0.5) / size;
 
+    for (let x = 0; x < size; x++) {
+      const nx = (x + 0.5) / size;
       const idx = rowStart + 1 + x * 4;
-      if (!inside) {
+
+      if (!inRoundedRect(nx, ny, pad, pad, 1 - pad, 1 - pad, radius)) {
         raw[idx] = 0;
         raw[idx + 1] = 0;
         raw[idx + 2] = 0;
@@ -57,30 +70,54 @@ function generateIconPng(size) {
         continue;
       }
 
-      // Apple System Blue gradient (#0A84FF -> #0055D4) + subtle white calendar grid glyphs
-      const t = (x + y) / (size * 2);
-      let r = Math.round(10 * (1 - t) + 0 * t);
-      let g = Math.round(132 * (1 - t) + 88 * t);
-      let b = Math.round(255 * (1 - t) + 225 * t);
+      // Base frosted white tile
+      let rgb = [255, 255, 255];
 
-      // Draw crisp white calendar header + 2x2 clash-free blocks inside
-      const nx = x / size;
-      const ny = y / size;
-      const inInner = nx >= 0.22 && nx <= 0.78 && ny >= 0.24 && ny <= 0.78;
-      const isTopBar = inInner && ny <= 0.36;
-      const isBlock1 = nx >= 0.26 && nx <= 0.48 && ny >= 0.44 && ny <= 0.58;
-      const isBlock2 = nx >= 0.52 && nx <= 0.74 && ny >= 0.44 && ny <= 0.72;
-      const isBlock3 = nx >= 0.26 && nx <= 0.48 && ny >= 0.63 && ny <= 0.72;
+      // Top Apple Blue -> Indigo calendar header band (y <= 42/128)
+      if (ny <= 42 / 128) {
+        const t = Math.min(1, Math.max(0, (nx - pad) / (1 - 2 * pad)));
+        rgb = [
+          Math.round(10 * (1 - t) + 88 * t),
+          Math.round(132 * (1 - t) + 86 * t),
+          Math.round(255 * (1 - t) + 214 * t),
+        ];
 
-      if (isTopBar || isBlock1 || isBlock2 || isBlock3) {
-        r = 255;
-        g = 255;
-        b = 255;
+        // White calendar binding rings
+        if (
+          inRoundedRect(nx, ny, 34 / 128, 16 / 128, 44 / 128, 30 / 128, 5 / 128) ||
+          inRoundedRect(nx, ny, 84 / 128, 16 / 128, 94 / 128, 30 / 128, 5 / 128)
+        ) {
+          rgb = blendPixel(rgb, [255, 255, 255], 0.92);
+        }
+      } else {
+        // Apple-colored course blocks with left accent bars
+        const blocks = [
+          { x1: 20 / 128, y1: 54 / 128, x2: 62 / 128, y2: 76 / 128, col: [0, 122, 255], a: 0.2 },
+          { x1: 66 / 128, y1: 54 / 128, x2: 108 / 128, y2: 76 / 128, col: [52, 199, 89], a: 0.22 },
+          { x1: 20 / 128, y1: 84 / 128, x2: 80 / 128, y2: 106 / 128, col: [175, 82, 222], a: 0.2 },
+          { x1: 86 / 128, y1: 84 / 128, x2: 108 / 128, y2: 106 / 128, col: [255, 149, 0], a: 0.24 },
+        ];
+
+        for (const b of blocks) {
+          if (inRoundedRect(nx, ny, b.x1, b.y1, b.x2, b.y2, 6 / 128)) {
+            if (nx <= b.x1 + 6 / 128) {
+              rgb = b.col;
+            } else {
+              rgb = blendPixel(rgb, b.col, b.a);
+            }
+          }
+        }
       }
 
-      raw[idx] = r;
-      raw[idx + 1] = g;
-      raw[idx + 2] = b;
+      // Subtle outer hairline border on tile edge
+      const nearEdge = !inRoundedRect(nx, ny, pad + 1.5 / size, pad + 1.5 / size, 1 - pad - 1.5 / size, 1 - pad - 1.5 / size, Math.max(0.01, radius - 1.5 / size));
+      if (nearEdge && ny > 42 / 128) {
+        rgb = blendPixel(rgb, [15, 23, 42], 0.14);
+      }
+
+      raw[idx] = rgb[0];
+      raw[idx + 1] = rgb[1];
+      raw[idx + 2] = rgb[2];
       raw[idx + 3] = 255;
     }
   }
@@ -88,8 +125,8 @@ function generateIconPng(size) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -107,10 +144,8 @@ for (const size of [16, 48, 128]) {
   writeFileSync(path.join(distDir, 'icons', `icon-${size}.png`), generateIconPng(size));
 }
 
-// Copy static manifest & popup assets
 cpSync(publicDir, distDir, { recursive: true });
 
-// Bundle service worker (ESM)
 await esbuild.build({
   entryPoints: [path.join(__dirname, 'src/background.ts')],
   bundle: true,
@@ -120,7 +155,6 @@ await esbuild.build({
   minify: true,
 });
 
-// Bundle content scripts & popup (IIFE — required for MV3 classic content scripts)
 await esbuild.build({
   entryPoints: [
     path.join(__dirname, 'src/content-unitreg.ts'),
