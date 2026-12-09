@@ -1,5 +1,9 @@
 import { SLOT_MINUTES, SLOT_ORIGIN_HOUR, weekMaskToList } from '../bitmask.js';
-import type { GroupedTimetable } from '../types.js';
+import type { FriendSlotSummary, GroupedTimetable, SlotOption } from '../types.js';
+
+export type IcsExportableSchedule =
+  | GroupedTimetable
+  | { slots: Array<SlotOption | FriendSlotSummary>; equivalentGroups?: Record<string, SlotOption[]> };
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -27,13 +31,13 @@ function addDays(base: Date, days: number): Date {
 }
 
 /**
- * Generates an RFC 5545 .ics calendar file from a ranked ClashFree timetable.
+ * Generates an RFC 5545 .ics calendar file from a ranked ClashFree timetable or decoded QR schedule.
  * Uses exact per-week RDATE entries derived from each meeting's 16-bit weekMask,
  * guaranteeing odd/even weeks and half-semester classes land on the exact right dates
  * across Google Calendar, Apple Calendar, and Outlook.
  */
 export function generateIcsCalendar(
-  timetable: GroupedTimetable,
+  timetable: IcsExportableSchedule,
   semesterStartMondayIso: string, // "YYYY-MM-DD" (Monday of Week 1)
   calendarName = 'ClashFree Timetable'
 ): string {
@@ -57,8 +61,14 @@ export function generateIcsCalendar(
     `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
   ];
 
+  const eqMap = timetable.equivalentGroups ?? {};
+
   for (const slot of timetable.slots) {
-    const backups = (timetable.equivalentGroups[slot.componentId] ?? [])
+    const componentId = 'componentId' in slot ? slot.componentId : `${slot.courseCode}:${slot.type}`;
+    const slotUidBase = 'id' in slot ? slot.id : `${slot.courseCode}-${slot.type}-${slot.group}-${slot.slotNumber}`;
+    const remark = 'remark' in slot ? slot.remark : undefined;
+
+    const backups = (eqMap[componentId] ?? [])
       .map((b) => `${b.group} (#${b.slotNumber})`)
       .join(', ');
 
@@ -91,11 +101,11 @@ export function generateIcsCalendar(
         `Slot #${slot.slotNumber} · Mode: ${slot.mode.toUpperCase()}`,
         `Weeks: ${meeting.weeksLabel}`,
         backups ? `Equivalent Groups: ${backups}` : '',
-        slot.remark ? `Remark: ${slot.remark}` : '',
+        remark ? `Remark: ${remark}` : '',
       ].filter(Boolean);
 
       lines.push('BEGIN:VEVENT');
-      lines.push(`UID:clashfree-${slot.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-m${mIdx}@clashfree.app`);
+      lines.push(`UID:clashfree-${slotUidBase.replace(/[^a-zA-Z0-9_-]/g, '_')}-m${mIdx}@clashfree.app`);
       lines.push(`DTSTAMP:${dtStamp}`);
       lines.push(`DTSTART:${dtStart}`);
       lines.push(`DTEND:${dtEnd}`);

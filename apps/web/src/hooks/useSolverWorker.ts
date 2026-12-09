@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
-  decodeTokenToFriendTimetable,
+  generateIcsCalendar,
+  parseShareHash,
   parseUtarHtmlPages,
   type ExtensionSyncPayload,
 } from '@clashfree/core';
@@ -22,6 +23,7 @@ export function useSolverWorker(): void {
   const applyVerifiedUnitRegSync = usePlannerStore((s) => s.applyVerifiedUnitRegSync);
   const setExtensionDetected = usePlannerStore((s) => s.setExtensionDetected);
   const addFriend = usePlannerStore((s) => s.addFriend);
+  const setPendingQrCalendar = usePlannerStore((s) => s.setPendingQrCalendar);
   const showToast = usePlannerStore((s) => s.showToast);
 
   const workerRef = useRef<Worker | null>(null);
@@ -120,15 +122,33 @@ export function useSolverWorker(): void {
     return () => window.removeEventListener('message', handleMessage);
   }, [applyVerifiedUnitRegSync, setExtensionDetected, showToast]);
 
-  // Auto-detect incoming shared timetable link in URL hash (#plan=... or #friend=...)
+  // Auto-detect incoming shared timetable link (#plan=... or #plan=...&ics=YYYY-MM-DD)
   useEffect(() => {
     const hash = window.location.hash;
     if (!hash || (!hash.includes('plan=') && !hash.includes('friend='))) return;
-    const { friend } = decodeTokenToFriendTimetable(hash, 'Shared Friend');
-    if (friend) {
+    const { friend, icsStartDate } = parseShareHash(hash, 'Shared Timetable');
+    if (!friend) return;
+
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+    if (icsStartDate) {
+      setPendingQrCalendar({ friend, startDate: icsStartDate });
+      // Also attempt immediate auto-download (mobile browsers that block unprompted downloads still get 1-tap button in modal)
+      try {
+        const ics = generateIcsCalendar(friend, icsStartDate, `ClashFree · ${friend.name}`);
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'clashfree-timetable.ics';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch {
+        // Fallback handled by QrCalendarLandingModal button
+      }
+    } else {
       addFriend(friend);
       showToast(`Added ${friend.name}'s timetable to Friend Overlay`);
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
-  }, [addFriend, showToast]);
+  }, [addFriend, setPendingQrCalendar, showToast]);
 }

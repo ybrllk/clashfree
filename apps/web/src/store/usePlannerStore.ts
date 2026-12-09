@@ -56,6 +56,7 @@ interface PlannerRuntimeState {
   lastExtensionSyncAt: string | null;
   extensionDetected: boolean;
   verificationReport: VerificationReport | null;
+  pendingQrCalendar: { friend: FriendTimetable; startDate: string } | null;
 }
 
 interface PlannerActions {
@@ -108,6 +109,7 @@ interface PlannerActions {
   setExtensionDetected: (detected: boolean) => void;
   applyVerifiedUnitRegSync: (courses: Course[], verifiedAt: string, trimesterLabel?: string) => void;
   dismissVerificationReport: () => void;
+  setPendingQrCalendar: (payload: { friend: FriendTimetable; startDate: string } | null) => void;
 }
 
 export type PlannerStore = PlannerPersistedState & PlannerRuntimeState & PlannerActions;
@@ -141,6 +143,7 @@ export const usePlannerStore = create<PlannerStore>()(
       lastExtensionSyncAt: null,
       extensionDetected: false,
       verificationReport: null,
+      pendingQrCalendar: null,
 
       setActiveTab: (activeTab) => set({ activeTab }),
       setTheme: (theme) => set({ theme }),
@@ -455,6 +458,7 @@ export const usePlannerStore = create<PlannerStore>()(
         }),
 
       dismissVerificationReport: () => set({ verificationReport: null }),
+      setPendingQrCalendar: (pendingQrCalendar) => set({ pendingQrCalendar }),
     }),
     {
       name: 'clashfree-workspace-v1',

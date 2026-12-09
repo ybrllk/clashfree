@@ -5,6 +5,7 @@ import { ExportModal } from './components/ExportModal';
 import { FriendModal } from './components/FriendModal';
 import { ImportModal } from './components/ImportModal';
 import { PanicModeView } from './components/PanicModeView';
+import { QrCalendarLandingModal } from './components/QrCalendarLandingModal';
 import { TimetableGrid } from './components/TimetableGrid';
 import { TopBar } from './components/TopBar';
 import { useSolverWorker } from './hooks/useSolverWorker';
@@ -75,6 +76,7 @@ export function App() {
       )}
       {friendsOpen && <FriendModal onClose={() => setFriendsOpen(false)} />}
       {exportOpen && <ExportModal onClose={() => setExportOpen(false)} />}
+      <QrCalendarLandingModal />
 
       {/* Floating Liquid Glass Toast */}
       {toastMessage && (

@@ -121,3 +121,27 @@ export function buildShareUrl(baseUrl: string, timetable: GroupedTimetable, nick
   const cleanBase = baseUrl.split('#')[0] ?? baseUrl;
   return `${cleanBase}#plan=${token}`;
 }
+
+export function buildIcsQrUrl(
+  baseUrl: string,
+  timetable: GroupedTimetable,
+  semesterStartMondayIso: string,
+  nickname?: string
+): string {
+  const token = encodeTimetableToToken(timetable, nickname);
+  const cleanBase = baseUrl.split('#')[0] ?? baseUrl;
+  return `${cleanBase}#plan=${token}&ics=${encodeURIComponent(semesterStartMondayIso)}`;
+}
+
+export function parseShareHash(
+  hashOrUrl: string,
+  fallbackName = 'Shared Timetable'
+): { friend: FriendTimetable | null; icsStartDate: string | null; error?: string } {
+  const { friend, error } = decodeTokenToFriendTimetable(hashOrUrl, fallbackName);
+  const icsMatch = hashOrUrl.match(/(?:#|\?|&)ics=(\d{4}-\d{2}-\d{2})/);
+  return {
+    friend,
+    icsStartDate: icsMatch ? icsMatch[1]! : null,
+    error,
+  };
+}

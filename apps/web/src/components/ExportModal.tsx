@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
+  buildIcsQrUrl,
   buildShareUrl,
   generateBiddingChecklist,
   generateIcsCalendar,
@@ -11,6 +13,7 @@ import {
   FileText,
   Image as ImageIcon,
   Link2,
+  QrCode,
   X,
 } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
@@ -37,10 +40,12 @@ export function ExportModal({ onClose }: ExportModalProps) {
   const activeTT = timetables[selectedPlanIndex] ?? null;
   const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
 
-  const [tab, setTab] = useState<'png' | 'ics' | 'checklist' | 'share'>('png');
+  const [tab, setTab] = useState<'png' | 'ics' | 'qr' | 'checklist' | 'share'>('png');
   const [pngAspect, setPngAspect] = useState<PngAspect>('16:9');
   const [pngTheme, setPngTheme] = useState<'light' | 'dark'>(theme);
+  const [qrMode, setQrMode] = useState<'ics' | 'friend'>('ics');
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const qrCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const checklistText = useMemo(
     () => (activeTT ? generateBiddingChecklist(activeTT, `ClashFree · ${trimesterLabel}`) : ''),
@@ -51,6 +56,13 @@ export function ExportModal({ onClose }: ExportModalProps) {
     () => (activeTT ? buildShareUrl(window.location.href, activeTT) : ''),
     [activeTT]
   );
+
+  const qrUrl = useMemo(() => {
+    if (!activeTT) return '';
+    return qrMode === 'ics'
+      ? buildIcsQrUrl(window.location.href, activeTT, semesterStartDate)
+      : buildShareUrl(window.location.href, activeTT);
+  }, [activeTT, qrMode, semesterStartDate]);
 
   // Live render PNG preview whenever PNG options change
   useEffect(() => {
@@ -64,6 +76,20 @@ export function ExportModal({ onClose }: ExportModalProps) {
       subtitle: `${trimesterLabel} · ${activeTT.score.physicalDayCount} Campus Days · ${activeTT.score.totalGapMinutes}m Gaps`,
     });
   }, [tab, activeTT, allCodes, pngAspect, pngTheme, selectedPlanIndex, trimesterLabel]);
+
+  // Live render QR code canvas
+  useEffect(() => {
+    if (tab !== 'qr' || !qrUrl || !qrCanvasRef.current) return;
+    void QRCode.toCanvas(qrCanvasRef.current, qrUrl, {
+      width: 240,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    });
+  }, [tab, qrUrl]);
 
   const handleDownloadIcs = () => {
     if (!activeTT) return;
@@ -142,6 +168,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
               {[
                 { id: 'png' as const, label: 'PNG Wallpaper', icon: ImageIcon },
                 { id: 'ics' as const, label: 'Calendar (.ics)', icon: Calendar },
+                { id: 'qr' as const, label: 'QR Code', icon: QrCode },
                 { id: 'checklist' as const, label: 'Bidding Checklist', icon: FileText },
                 { id: 'share' as const, label: 'Share URL', icon: Link2 },
               ].map(({ id, label, icon: Icon }) => (
@@ -260,6 +287,110 @@ export function ExportModal({ onClose }: ExportModalProps) {
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download .ics File</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* QR CODE */}
+            {tab === 'qr' && (
+              <div className="space-y-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1">
+                    <button
+                      id="qr-mode-ics"
+                      type="button"
+                      onClick={() => setQrMode('ics')}
+                      className="px-3 py-1 rounded-full font-semibold cursor-pointer"
+                      style={
+                        qrMode === 'ics'
+                          ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      Scan to Add .ics on Phone
+                    </button>
+                    <button
+                      id="qr-mode-friend"
+                      type="button"
+                      onClick={() => setQrMode('friend')}
+                      className="px-3 py-1 rounded-full font-semibold cursor-pointer"
+                      style={
+                        qrMode === 'friend'
+                          ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                          : { color: 'var(--text-secondary)' }
+                      }
+                    >
+                      Friend Overlay QR
+                    </button>
+                  </div>
+
+                  <span
+                    className="px-2.5 py-1 rounded-full font-mono text-[11px]"
+                    style={{ background: 'var(--pill-bg)', color: 'var(--text-secondary)' }}
+                  >
+                    {qrUrl.length} chars · Easy scan
+                  </span>
+                </div>
+
+                {qrMode === 'ics' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl" style={{ background: 'var(--pill-bg)' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>
+                      Week 1 Monday for calendar dates:
+                    </span>
+                    <input
+                      type="date"
+                      value={semesterStartDate}
+                      onChange={(e) => setSemesterStartDate(e.target.value)}
+                      className="glass-input px-2.5 py-1 rounded-lg"
+                    />
+                  </div>
+                )}
+
+                <div className="flex flex-col items-center gap-2.5 py-2">
+                  <div
+                    className="p-4 rounded-3xl shadow-sm inline-flex flex-col items-center gap-2"
+                    style={{ background: '#ffffff', border: '1px solid rgba(15, 23, 42, 0.08)' }}
+                  >
+                    <canvas ref={qrCanvasRef} id="clashfree-qr-canvas" className="block" />
+                    <span className="text-[11px] font-semibold" style={{ color: '#475569' }}>
+                      {qrMode === 'ics'
+                        ? `Scan with Phone Camera → Add .ics (W1: ${semesterStartDate})`
+                        : 'Scan with Friend’s Phone → Overlay on ClashFree'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    id="btn-copy-qr-url"
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(qrUrl).catch(() => {});
+                      showToast('Copied QR target URL!');
+                    }}
+                    className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Link</span>
+                  </button>
+                  <button
+                    id="btn-download-qr"
+                    type="button"
+                    onClick={() => {
+                      const canvas = qrCanvasRef.current;
+                      if (!canvas) return;
+                      const a = document.createElement('a');
+                      a.href = canvas.toDataURL('image/png');
+                      a.download = `clashfree-qr-${qrMode}-plan-${selectedPlanIndex + 1}.png`;
+                      a.click();
+                      showToast('Downloaded QR code PNG');
+                    }}
+                    className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download QR (.png)</span>
                   </button>
                 </div>
               </div>

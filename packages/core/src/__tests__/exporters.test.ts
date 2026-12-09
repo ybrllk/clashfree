@@ -3,7 +3,12 @@ import { DEFAULT_DEMO_SELECTED_CODES, UTAR_DEMO_COURSES } from '../demo/utarDemo
 import { generateBiddingChecklist } from '../exporters/checklistExporter.js';
 import { generateIcsCalendar } from '../exporters/icsExporter.js';
 import { buildManualCourse } from '../parsers/adapters.js';
-import { buildShareUrl, decodeTokenToFriendTimetable } from '../share/urlCodec.js';
+import {
+  buildIcsQrUrl,
+  buildShareUrl,
+  decodeTokenToFriendTimetable,
+  parseShareHash,
+} from '../share/urlCodec.js';
 import { DEFAULT_WEIGHTS } from '../solver/scorer.js';
 import { solveTimetables } from '../solver/solver.js';
 
@@ -24,6 +29,21 @@ describe('exporters, URL codec, and manual course builder', () => {
     expect(decoded.error).toBeUndefined();
     expect(decoded.friend?.name).toBe('Alex');
     expect(decoded.friend?.slots).toHaveLength(best.slots.length);
+  });
+
+  it('round-trips an ICS QR URL and generates RFC 5545 .ics from the decoded schedule', () => {
+    const qrUrl = buildIcsQrUrl('https://ybrllk.github.io/clashfree/', best, '2027-01-18', 'Jordan');
+    expect(qrUrl).toContain('#plan=');
+    expect(qrUrl).toContain('&ics=2027-01-18');
+
+    const parsed = parseShareHash(qrUrl);
+    expect(parsed.error).toBeUndefined();
+    expect(parsed.icsStartDate).toBe('2027-01-18');
+    expect(parsed.friend).not.toBeNull();
+
+    const ics = generateIcsCalendar(parsed.friend!, parsed.icsStartDate!);
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('SUMMARY:UCCD2044');
   });
 
   it('generates RFC 5545 .ics calendar with accurate week-1 start date and RDATEs', () => {
