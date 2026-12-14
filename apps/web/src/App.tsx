@@ -3,7 +3,7 @@ import { ComparePlansView } from './components/ComparePlansView';
 import { CourseSidebar } from './components/CourseSidebar';
 import { ExportModal } from './components/ExportModal';
 import { FriendModal } from './components/FriendModal';
-import { ImportModal } from './components/ImportModal';
+import { ImportModal, type ImportModalTab } from './components/ImportModal';
 import { PanicModeView } from './components/PanicModeView';
 import { QrCalendarLandingModal } from './components/QrCalendarLandingModal';
 import { TimetableGrid } from './components/TimetableGrid';
@@ -21,7 +21,7 @@ export function App() {
 
   const [importModalState, setImportModalState] = useState<{
     open: boolean;
-    tab: 'html' | 'manual' | 'demo';
+    tab: ImportModalTab;
   }>({ open: false, tab: 'html' });
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -53,6 +53,7 @@ export function App() {
               <div className="lg:col-span-3">
                 <CourseSidebar
                   onOpenManualBuilder={() => setImportModalState({ open: true, tab: 'manual' })}
+                  onOpenStructureScanner={() => setImportModalState({ open: true, tab: 'structure' })}
                 />
               </div>
               <div className="lg:col-span-9 min-w-0">

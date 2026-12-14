@@ -70,6 +70,7 @@ interface PlannerActions {
 
   // Catalog & Course Selection
   toggleCourseSelection: (code: string) => void;
+  setSelectedCourses: (codes: string[]) => void;
   importCourses: (courses: Course[], replaceCatalog?: boolean, autoSelectFirst?: boolean) => void;
   addManualCourse: (course: Course) => void;
   resetToDemoCatalog: () => void;
@@ -160,6 +161,13 @@ export const usePlannerStore = create<PlannerStore>()(
             ? s.selectedCourseCodes.filter((c) => c !== code)
             : [...s.selectedCourseCodes, code];
           return { selectedCourseCodes: next, selectedPlanIndex: 0 };
+        }),
+
+      setSelectedCourses: (codes) =>
+        set((s) => {
+          const validCodes = new Set(s.catalog.map((c) => c.code));
+          const filtered = Array.from(new Set(codes)).filter((c) => validCodes.has(c));
+          return { selectedCourseCodes: filtered, selectedPlanIndex: 0 };
         }),
 
       importCourses: (incoming, replaceCatalog = false, autoSelectFirst = true) =>

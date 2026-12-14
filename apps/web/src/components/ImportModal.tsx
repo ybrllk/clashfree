@@ -8,11 +8,14 @@ import {
   type DayIndex,
   type ManualSlotDraft,
 } from '@clashfree/core';
-import { CheckCircle2, FileCode2, Plus, Puzzle, RotateCcw, Trash2, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, Plus, Puzzle, RotateCcw, ScanText, Trash2, Upload, X } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
+import { StructureScannerPanel } from './StructureScannerPanel';
+
+export type ImportModalTab = 'demo' | 'structure' | 'html' | 'manual';
 
 interface ImportModalProps {
-  initialTab?: 'html' | 'manual' | 'demo';
+  initialTab?: ImportModalTab;
   onClose: () => void;
 }
 
@@ -37,7 +40,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const extensionDetected = usePlannerStore((s) => s.extensionDetected);
   const showToast = usePlannerStore((s) => s.showToast);
 
-  const [tab, setTab] = useState<'html' | 'manual' | 'demo'>(initialTab);
+  const [tab, setTab] = useState<ImportModalTab>(initialTab);
 
   // HTML import state
   const [htmlInput, setHtmlInput] = useState('');
@@ -113,11 +116,12 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
         </div>
 
         {/* Segmented Modal Tabs */}
-        <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1">
+        <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1 flex-wrap">
           {[
             { id: 'demo' as const, label: 'UnitReg Live Sync', icon: Puzzle },
-            { id: 'html' as const, label: 'UTAR HTML (UnitReg / FGO)', icon: FileCode2 },
-            { id: 'manual' as const, label: 'Manual Course Builder', icon: Plus },
+            { id: 'structure' as const, label: 'Scan PDF / Shot', icon: ScanText },
+            { id: 'html' as const, label: 'UTAR HTML', icon: FileCode2 },
+            { id: 'manual' as const, label: 'Manual Builder', icon: Plus },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -136,6 +140,9 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
             </button>
           ))}
         </div>
+
+        {/* TAB: PROGRAMME STRUCTURE PDF / SCREENSHOT SCANNER */}
+        {tab === 'structure' && <StructureScannerPanel onComplete={onClose} />}
 
         {/* TAB 1: UTAR HTML PASTE / FILE UPLOAD */}
         {tab === 'html' && (

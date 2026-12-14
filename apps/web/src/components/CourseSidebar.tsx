@@ -5,12 +5,13 @@ import {
   type DayIndex,
   type SolverWeights,
 } from '@clashfree/core';
-import { Check, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, ScanText, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { getCourseColor } from '../styles/colors';
 
 interface CourseSidebarProps {
   onOpenManualBuilder: () => void;
+  onOpenStructureScanner: () => void;
 }
 
 const SLIDER_META: Array<{ key: keyof SolverWeights; label: string }> = [
@@ -21,7 +22,7 @@ const SLIDER_META: Array<{ key: keyof SolverWeights; label: string }> = [
   { key: 'friendSync', label: 'Sync with Friends' },
 ];
 
-export function CourseSidebar({ onOpenManualBuilder }: CourseSidebarProps) {
+export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: CourseSidebarProps) {
   const catalog = usePlannerStore((s) => s.catalog);
   const selectedCourseCodes = usePlannerStore((s) => s.selectedCourseCodes);
   const toggleCourseSelection = usePlannerStore((s) => s.toggleCourseSelection);
@@ -69,7 +70,7 @@ export function CourseSidebar({ onOpenManualBuilder }: CourseSidebarProps) {
     <aside className="glass-island rounded-[28px] p-4 flex flex-col gap-4 min-w-0">
       {/* Courses Header */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-bold tracking-tight">Courses</h2>
             <span
@@ -79,15 +80,28 @@ export function CourseSidebar({ onOpenManualBuilder }: CourseSidebarProps) {
               {selectedCourseCodes.length} · {totalCredits} Cr
             </span>
           </div>
-          <button
-            id="btn-sidebar-add-manual"
-            type="button"
-            onClick={onOpenManualBuilder}
-            className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Custom</span>
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              id="btn-sidebar-scan-structure"
+              type="button"
+              onClick={onOpenStructureScanner}
+              className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              title="Scan Programme Structure PDF or Screenshot"
+              style={{ color: 'var(--accent)' }}
+            >
+              <ScanText className="w-3.5 h-3.5" />
+              <span>Scan</span>
+            </button>
+            <button
+              id="btn-sidebar-add-manual"
+              type="button"
+              onClick={onOpenManualBuilder}
+              className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Custom</span>
+            </button>
+          </div>
         </div>
 
         {/* Search Input */}
