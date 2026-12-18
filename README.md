@@ -4,7 +4,7 @@ A fast, local-first university timetable planner built for **UTAR** students (wi
 
 ## Live App & Chrome/Edge Extension
 
-- **Web App:** https://ybrllk.github.io/clashfree/
+- **Web App:** https://clashfree.barryhuong.com/
 - **UTAR UnitReg Live Sync Extension (MV3):** Download directly from **Import → UnitReg Live Sync** inside the web app (`clashfree-extension.zip`), unzip, and load via `chrome://extensions` (or `edge://extensions`) → **Developer mode** → **Load unpacked**.
 
 ## Key Features
