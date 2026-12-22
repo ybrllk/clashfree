@@ -196,7 +196,7 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
             type="button"
             onClick={() => onImport(summary.courses, !keepExisting)}
             className="px-4 py-2 rounded-full font-semibold cursor-pointer"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             Use {courseCount === 1 ? 'This Course' : `These ${courseCount} Courses`}
           </button>

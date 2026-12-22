@@ -14,7 +14,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void disk.delete(k),
 });
 
-const { migratePlannerState, usePlannerStore } = await import('../store/usePlannerStore');
+const { migratePlannerState, syncFromOtherTab, usePlannerStore } = await import('../store/usePlannerStore');
 const { createPlannerStorage } = await import('../store/persistStorage');
 const { APPLE_COURSE_PALETTE, getCourseColor } = await import('../styles/colors');
 const { groupPdfItemsIntoLines } = await import('../utils/structureReader');
@@ -183,5 +183,52 @@ describe('PDF rows', () => {
     expect(
       groupPdfItemsIntoLines([at('OOP', 90, 702.1), at('UCCD2044', 20, 701.9), at('UECS2053', 20, 686), at('DSA', 90, 687.5)])
     ).toEqual(['UCCD2044 OOP', 'UECS2053 DSA']);
+  });
+});
+
+describe('two open tabs', () => {
+  const KEY = 'clashfree-workspace-v1';
+  /** The other tab saves its own copy of the workspace */
+  function otherTabSaves(change: object): void {
+    disk.set(KEY, JSON.stringify({ state: { ...JSON.parse(disk.get(KEY)!).state, ...change }, version: 1 }));
+  }
+  /** Changes something here and waits for the grouped write to reach the disk */
+  async function save(): Promise<void> {
+    store().toggleTheme();
+    await vi.waitFor(() => expect(JSON.parse(disk.get(KEY) ?? '{"state":{}}').state.theme).toBe(store().theme));
+  }
+
+  it("keeps the other tab's change when this tab saves next", async () => {
+    await save();
+    otherTabSaves({ blockedCells: ['0-6'] });
+    syncFromOtherTab();
+    await save();
+    expect(JSON.parse(disk.get(KEY)!).state.blockedCells).toEqual(['0-6']);
+    expect(store().blockedCells).toEqual(['0-6']);
+  });
+
+  it('stays on the timetable being viewed', async () => {
+    await save();
+    const before = store().timetables[3]!;
+    store().setSelectedPlanIndex(3);
+    otherTabSaves({ weights: { campusDays: 0, avoidEarly: 100, protectLunch: 0, minimizeGaps: 0, friendSync: 0 } }); // new ranking
+    syncFromOtherTab();
+    solve();
+    expect(current().shapeKey).toBe(before.shapeKey);
+  });
+
+  it('does nothing when the saved copy is our own', async () => {
+    await save();
+    const catalog = store().catalog;
+    syncFromOtherTab();
+    expect(store().catalog).toBe(catalog);
+  });
+});
+
+describe('Panic Mode message', () => {
+  it('drops the "class changed" note once no timetable is left', () => {
+    usePlannerStore.setState({ planChanges: [{ componentId: 'X:L', from: 'L1', to: 'L2' }] });
+    store().setSolveOutput([], { ...store().stats! }, null);
+    expect(store().planChanges).toEqual([]);
   });
 });

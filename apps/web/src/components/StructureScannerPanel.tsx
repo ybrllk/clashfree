@@ -206,7 +206,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
           <div className="h-2 rounded-full overflow-hidden" style={{ background: 'var(--glass-hairline)' }}>
             <div
               className="h-full rounded-full transition-all"
-              style={{ width: `${progress.pct}%`, background: 'var(--accent)' }}
+              style={{ width: `${progress.pct}%`, background: 'var(--accent-fill)' }}
             />
           </div>
         </div>
@@ -272,7 +272,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
                   className="px-2.5 py-0.5 rounded-full font-semibold cursor-pointer"
                   style={
                     activeSemester === 'ALL'
-                      ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                      ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                       : { background: 'var(--glass-bg)', color: 'var(--text-secondary)' }
                   }
                 >
@@ -286,7 +286,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
                     className="px-2.5 py-0.5 rounded-full font-semibold cursor-pointer"
                     style={
                       activeSemester === sem
-                        ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                        ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                         : { background: 'var(--glass-bg)', color: 'var(--text-secondary)' }
                     }
                   >
@@ -325,7 +325,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
                     <span
                       className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center"
                       style={{
-                        background: checked ? 'var(--accent)' : 'transparent',
+                        background: checked ? 'var(--accent-fill)' : 'transparent',
                         border: `1.5px solid ${checked ? 'var(--accent)' : 'var(--text-muted)'}`,
                         color: '#fff',
                       }}
@@ -390,7 +390,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
               disabled={checkedCodes.length === 0}
               onClick={handleApply}
               className="px-4 py-2 rounded-full font-semibold cursor-pointer disabled:opacity-40"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               Auto-Select {checkedCodes.length} Course{checkedCodes.length === 1 ? '' : 's'}
             </button>

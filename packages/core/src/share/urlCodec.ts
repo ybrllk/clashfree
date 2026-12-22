@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
-import { MAX_WEEKS, SLOTS_PER_DAY, formatWeekMask } from '../bitmask.js';
+import { MAX_WEEKS, SLOTS_PER_DAY, formatWeekMask, minutesToSlot } from '../bitmask.js';
 import type {
   ClassMode,
   ComponentType,
@@ -13,8 +13,9 @@ import type {
 interface WirePayloadV1 {
   v: 1;
   n?: string; // optional owner nickname
+  // Meetings off the 30-minute grid append their exact start and end minutes
   // [courseCode, courseName, type, group, slotNumber, modeCode, [[day, startSlot, endSlot, weekMask, room], ...]]
-  s: Array<[string, string, ComponentType, string, string, number, Array<[DayIndex, number, number, number, string]>]>;
+  s: Array<[string, string, ComponentType, string, string, number, Array<[DayIndex, number, number, number, string, number?, number?]>]>;
 }
 
 const MODE_TO_NUM: Record<ClassMode, number> = { physical: 0, online: 1, hybrid: 2 };
@@ -49,7 +50,11 @@ export function encodeTimetableToToken(timetable: GroupedTimetable, nickname?: s
       slot.group,
       slot.slotNumber,
       MODE_TO_NUM[slot.mode],
-      slot.meetings.map((m) => [m.day, m.startSlot, m.endSlot, m.weekMask, m.room]),
+      slot.meetings.map((m) =>
+        m.startMin === undefined
+          ? [m.day, m.startSlot, m.endSlot, m.weekMask, m.room]
+          : [m.day, m.startSlot, m.endSlot, m.weekMask, m.room, m.startMin, m.endMin]
+      ),
     ]),
   };
   const jsonBytes = strToU8(JSON.stringify(wire));
@@ -82,7 +87,12 @@ function isValidWireSlot(entry: unknown): entry is WirePayloadV1['s'][number] {
         isIntIn(m[2], m[1] + 1, SLOTS_PER_DAY) &&
         isIntIn(m[3], 1, 2 ** MAX_WEEKS - 1) &&
         typeof m[4] === 'string' &&
-        m[4].length <= 200
+        m[4].length <= 200 &&
+        (m.length === 5 ||
+          (isIntIn(m[5], 0, 24 * 60) &&
+            isIntIn(m[6], m[5] + 1, 24 * 60) &&
+            minutesToSlot(m[5]) === m[1] &&
+            minutesToSlot(m[6], true) === m[2]))
     )
   );
 }
@@ -118,13 +128,14 @@ export function decodeTokenToFriendTimetable(
         group,
         slotNumber,
         mode: NUM_TO_MODE[modeNum] ?? 'physical',
-        meetings: meetings.map(([day, startSlot, endSlot, weekMask, room]) => ({
+        meetings: meetings.map(([day, startSlot, endSlot, weekMask, room, startMin, endMin]) => ({
           day,
           startSlot,
           endSlot,
           weekMask,
           weeksLabel: formatWeekMask(weekMask),
           room,
+          ...(startMin === undefined ? {} : { startMin, endMin }),
         })),
       };
     });

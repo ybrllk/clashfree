@@ -1,3 +1,4 @@
+import { describeComponentId } from '@clashfree/core';
 import { AlertCircle, RotateCcw, Wand2 } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
 
@@ -29,7 +30,7 @@ export function ClashExplainerBanner() {
           id="btn-explainer-clear-all"
           type="button"
           onClick={clearAllConstraints}
-          className="glass-pill px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+          className="tap glass-pill px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
           <span>Clear all filters</span>
@@ -40,8 +41,16 @@ export function ClashExplainerBanner() {
         <div className="space-y-1 text-xs">
           {explanation.zeroDomainComponents.map((z) => (
             <div key={z.componentId} style={{ color: 'var(--text-primary)' }}>
-              <strong>{z.componentId}:</strong> {z.reason}
+              <strong>{describeComponentId(z.componentId)}:</strong> {z.reason}
             </div>
+          ))}
+        </div>
+      )}
+
+      {explanation.conflicts.length > 0 && (
+        <div id="clash-reasons" className="space-y-1 text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+          {explanation.conflicts.map((reason) => (
+            <div key={reason}>{reason}</div>
           ))}
         </div>
       )}
@@ -62,8 +71,8 @@ export function ClashExplainerBanner() {
                   applyRelaxation(sug);
                   showToast(`Applied fix: ${sug.label}`);
                 }}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer shadow-sm transition-transform active:scale-95"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                className="tap px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer shadow-sm transition-transform active:scale-95"
+                style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                 title={sug.detail}
               >
                 {sug.label} ({sug.recoveredShapes.toLocaleString()}

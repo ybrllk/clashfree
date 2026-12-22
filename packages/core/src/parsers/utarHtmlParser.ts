@@ -223,25 +223,32 @@ function extractScheduleRows(html: string): { rows: RawTableRow[]; source: Cours
   // recursively search until we find the specific table whose direct rows have Day + Time + Week headers.
   const allRows: RawTableRow[] = [];
 
-  const collectScheduleTables = (fragment: string): void => {
+  const collectScheduleTables = (fragment: string, isScheduleTable: (rows: RawTableRow[]) => boolean): void => {
     const tables = extractBalancedTables(fragment);
     for (const tbl of tables) {
       const directRows = parseDirectTableRows(tbl);
-      const hasDirectScheduleHeader = directRows.some((r) => isHeaderRow(r.cells));
-      if (hasDirectScheduleHeader) {
+      if (isScheduleTable(directRows)) {
         allRows.push(...directRows);
       } else {
         // Check nested tables inside layout wrappers (e.g., full UnitReg page layout tables)
         const innerStart = tbl.indexOf('>') + 1;
         const innerEnd = tbl.lastIndexOf('</');
         if (innerStart > 0 && innerEnd > innerStart) {
-          collectScheduleTables(tbl.slice(innerStart, innerEnd));
+          collectScheduleTables(tbl.slice(innerStart, innerEnd), isScheduleTable);
         }
       }
     }
   };
 
-  collectScheduleTables(scope);
+  collectScheduleTables(scope, (rows) => rows.some((r) => isHeaderRow(r.cells)));
+
+  // Only some rows were copied, without the heading row: recognize the table by its content
+  if (allRows.length === 0) {
+    collectScheduleTables(
+      scope,
+      (rows) => rows.some((r) => r.cells.length <= 4 && parseSubjectHeader(r.cells[0] ?? '')) && rows.some((r) => isClassRow(r.cells))
+    );
+  }
 
   // Fallback if user pasted raw <tr> rows without a surrounding <table>
   if (allRows.length === 0) {
@@ -280,6 +287,11 @@ function isHeaderRow(cells: string[]): boolean {
   return joined.includes('day') && joined.includes('time') && (joined.includes('type') || joined.includes('week'));
 }
 
+/** A row holding a day next to a time */
+function isClassRow(cells: string[]): boolean {
+  return cells.some((c, i) => parseDay(c) !== null && parseTimePeriod(cells[i + 1] ?? '') !== null);
+}
+
 /**
  * Parse one or more UTAR UnitReg (`masterSchedule.jsp`) or FGO HTML pages into canonical Courses.
  */
@@ -297,6 +309,8 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
     const { rows, source } = extractScheduleRows(html);
     let currentCourse: { code: string; name: string; creditHours: number } | null = null;
     let lastSlotKey: string | null = null;
+    let sawSubject = false;
+    let namelessRows = 0;
 
     for (const row of rows) {
       const { id, cells } = row;
@@ -306,6 +320,7 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
       if (cells.length <= 4) {
         const parsed = parseSubjectHeader(cells[0] ?? '');
         if (parsed) {
+          sawSubject = true;
           currentCourse = parsed;
           lastSlotKey = null;
           if (!courseMap.has(parsed.code)) {
@@ -316,6 +331,7 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
         if (COURSE_CODE_START.test(cells[0] ?? '')) {
           // Looks like a subject header we can't read. Stop here: its rows must not be
           // filed under the previous subject.
+          sawSubject = true;
           warnings.push(`Page ${pageIdx + 1}: skipped unreadable subject header "${(cells[0] ?? '').slice(0, 60)}"`);
           currentCourse = null;
           lastSlotKey = null;
@@ -323,7 +339,10 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
         }
       }
 
-      if (!currentCourse) continue;
+      if (!currentCourse) {
+        if (!sawSubject && isClassRow(cells)) namelessRows++;
+        continue;
+      }
 
       const isSubRow = id.toLowerCase().includes('subrow') || cells.length <= 6;
 
@@ -348,8 +367,7 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
         const parentSlot = slotMap.get(lastSlotKey)!;
         const meeting: Meeting = {
           day,
-          startSlot: period.startSlot,
-          endSlot: period.endSlot,
+          ...period,
           weekMask,
           weeksLabel,
           room: room || 'TBA',
@@ -421,8 +439,7 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
 
       const meeting: Meeting = {
         day,
-        startSlot: period.startSlot,
-        endSlot: period.endSlot,
+        ...period,
         weekMask,
         weeksLabel,
         room: room || (mode === 'online' ? 'Online' : 'TBA'),
@@ -456,6 +473,12 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
 
       lastSlotKey = slotKey;
       rawRowCount++;
+    }
+
+    if (namelessRows > 0) {
+      warnings.push(
+        `Page ${pageIdx + 1}: left out ${namelessRows === 1 ? 'the first class' : `the first ${namelessRows} classes`}, because there was no course name above ${namelessRows === 1 ? 'it' : 'them'}`
+      );
     }
   }
 

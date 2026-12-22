@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   DAY_NAMES,
   PREFERENCE_PRESETS,
-  type DayIndex,
+  describeSlotId,
+  teachingDays,
   type SolverWeights,
 } from '@clashfree/core';
 import { Check, Plus, RotateCcw, ScanText, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
@@ -69,6 +70,11 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
     [catalog, selectedCourseCodes]
   );
 
+  const filterDays = useMemo(
+    () => teachingDays(catalog.filter((c) => selectedCourseCodes.includes(c.code)), onlineOnlyDays),
+    [catalog, selectedCourseCodes, onlineOnlyDays]
+  );
+
   const registeredCount = Object.keys(registeredSlots).length;
   const removableCount =
     blockedCells.length +
@@ -95,7 +101,7 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
               id="btn-sidebar-scan-structure"
               type="button"
               onClick={onOpenStructureScanner}
-              className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="tap glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               title="Scan Programme Structure PDF or Screenshot"
               style={{ color: 'var(--accent)' }}
             >
@@ -106,7 +112,7 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
               id="btn-sidebar-add-manual"
               type="button"
               onClick={onOpenManualBuilder}
-              className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="tap glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Custom</span>
@@ -204,7 +210,7 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
             id="btn-toggle-sliders"
             type="button"
             onClick={() => setShowSliders((v) => !v)}
-            className="text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            className="tap text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             style={{ color: 'var(--accent)' }}
           >
             <SlidersHorizontal className="w-3 h-3" />
@@ -228,10 +234,11 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 type="button"
                 title={preset.description}
                 onClick={() => setWeights(preset.weights)}
-                className="px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer transition-all"
+                aria-pressed={isMatch}
+                className="tap px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer transition-all"
                 style={
                   isMatch
-                    ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                    ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                     : { background: 'var(--pill-bg)', color: 'var(--text-secondary)' }
                 }
               >
@@ -267,8 +274,8 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
       {/* Online-Only Days Filter */}
       <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--glass-hairline)' }}>
         <div className="text-xs font-bold">No Physical Classes On</div>
-        <div className="grid grid-cols-5 gap-1">
-          {([0, 1, 2, 3, 4] as DayIndex[]).map((day) => {
+        <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${filterDays.length}, minmax(0, 1fr))` }}>
+          {filterDays.map((day) => {
             const active = onlineOnlyDays.includes(day);
             return (
               <button
@@ -276,10 +283,11 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 id={`online-only-day-${day}`}
                 type="button"
                 onClick={() => toggleOnlineOnlyDay(day)}
-                className="py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all"
+                aria-pressed={active}
+                className="tap py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all"
                 style={
                   active
-                    ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                    ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                     : { background: 'var(--pill-bg)', color: 'var(--text-secondary)' }
                 }
                 title={`Allow only online classes on ${DAY_NAMES[day]}`}
@@ -300,7 +308,7 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
               id="btn-clear-constraints"
               type="button"
               onClick={clearAllConstraints}
-              className="text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="tap text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               style={{ color: 'var(--danger)' }}
             >
               <RotateCcw className="w-3 h-3" />
@@ -314,7 +322,7 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 type="button"
                 title="Unblock all hours"
                 onClick={() => setBlockedCellsBatch(blockedCells, false)}
-                className="px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="tap px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
                 style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
               >
                 <span>{blockedCells.length / 2} h blocked</span>
@@ -328,17 +336,17 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 className="px-2 py-0.5 rounded-full font-medium"
                 style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
               >
-                🔒 {optId.split('#')[0]}
+                🔒 {describeSlotId(optId)}
               </span>
             ) : (
               <button
                 key={compId}
                 type="button"
                 onClick={() => unpinSlot(compId)}
-                className="px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="tap px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
                 style={{ background: 'var(--pill-bg)', color: 'var(--accent)' }}
               >
-                <span>📌 {optId.split('#')[0]}</span>
+                <span>📌 {describeSlotId(optId)}</span>
                 <X className="w-3 h-3" />
               </button>
             ))}
@@ -347,10 +355,10 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 key={optId}
                 type="button"
                 onClick={() => restoreFullSlot(optId)}
-                className="px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
+                className="tap px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
                 style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
               >
-                <span>Full: {optId.split('#')[0]}</span>
+                <span>Full: {describeSlotId(optId)}</span>
                 <X className="w-3 h-3" />
               </button>
             ))}

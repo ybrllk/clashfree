@@ -1,4 +1,4 @@
-import { slotOptionsClash, timeRangeToMask } from '../bitmask.js';
+import { meetingTimeKey, slotOptionsClash, timeRangeToMask } from '../bitmask.js';
 import type {
   ComponentGroup,
   Course,
@@ -30,7 +30,7 @@ function compileOption(option: SlotOption): CompiledOption {
   }));
 
   const meetingSigs = option.meetings
-    .map((m) => `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`)
+    .map(meetingTimeKey)
     .sort()
     .join(',');
   const shapeToken = `${option.componentId}@${option.mode}@${meetingSigs}`;

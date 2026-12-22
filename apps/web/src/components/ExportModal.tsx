@@ -156,7 +156,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                   className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   style={
                     tab === id
-                      ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                      ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                       : { color: 'var(--text-secondary)' }
                   }
                 >
@@ -180,7 +180,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                         className="px-3 py-1.5 rounded-full font-semibold cursor-pointer"
                         style={
                           pngAspect === asp
-                            ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                            ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                             : { background: 'var(--pill-bg)', color: 'var(--text-secondary)' }
                         }
                       >
@@ -198,7 +198,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                         className="px-3 py-1.5 rounded-full font-semibold capitalize cursor-pointer"
                         style={
                           pngTheme === m
-                            ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                            ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                             : { background: 'var(--pill-bg)', color: 'var(--text-secondary)' }
                         }
                       >
@@ -224,7 +224,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     type="button"
                     onClick={handleDownloadPng}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Hi-Res PNG</span>
@@ -250,7 +250,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     onClick={handleDownloadIcs}
                     disabled={!week1Monday}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download .ics File</span>
@@ -271,7 +271,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                       className="px-3 py-1 rounded-full font-semibold cursor-pointer"
                       style={
                         qrMode === 'ics'
-                          ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                          ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                           : { color: 'var(--text-secondary)' }
                       }
                     >
@@ -284,7 +284,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                       className="px-3 py-1 rounded-full font-semibold cursor-pointer"
                       style={
                         qrMode === 'friend'
-                          ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                          ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                           : { color: 'var(--text-secondary)' }
                       }
                     >
@@ -337,7 +337,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     }}
                     disabled={!qrUrl}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download QR (.png)</span>
@@ -350,6 +350,9 @@ export function ExportModal({ onClose }: ExportModalProps) {
             {tab === 'checklist' && (
               <div className="space-y-3 text-xs">
                 <pre
+                  role="region"
+                  aria-label="Registration checklist"
+                  tabIndex={0}
                   className="p-3.5 rounded-2xl font-mono text-[11px] overflow-x-auto max-h-[280px] whitespace-pre-wrap"
                   style={{ background: 'var(--pill-bg)', color: 'var(--text-primary)' }}
                 >
@@ -372,7 +375,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     type="button"
                     onClick={handleDownloadChecklist}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download .txt</span>
@@ -391,6 +394,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                   <input
                     type="text"
                     readOnly
+                    aria-label="My share link"
                     value={shareUrl}
                     className="glass-input flex-1 px-3 py-2 rounded-full font-mono text-[11px]"
                   />
@@ -401,7 +405,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                       void copy(shareUrl, 'your share link');
                     }}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Copy Link</span>

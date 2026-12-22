@@ -67,10 +67,33 @@ export function minutesToSlot(minutes: number, roundUp = false): number {
   return Math.max(0, Math.min(SLOTS_PER_DAY, rawSlot));
 }
 
+const slotToMinutes = (slot: number): number => SLOT_ORIGIN_HOUR * 60 + slot * SLOT_MINUTES;
+
+type MeetingTime = Pick<Meeting, 'startSlot' | 'endSlot' | 'startMin' | 'endMin'>;
+
+/** Real start and end of a class in minutes from midnight */
+export function meetingMinutes(m: MeetingTime): { start: number; end: number } {
+  return { start: m.startMin ?? slotToMinutes(m.startSlot), end: m.endMin ?? slotToMinutes(m.endSlot) };
+}
+
+/** Where a class sits on the drawn grid, in 30-minute ticks. 10:15 is 6.5; hours outside the grid are cut off. */
+export function gridSpan(m: MeetingTime): { startSlot: number; endSlot: number } {
+  const { start, end } = meetingMinutes(m);
+  const tick = (min: number): number => Math.max(0, Math.min(SLOTS_PER_DAY, (min - SLOT_ORIGIN_HOUR * 60) / SLOT_MINUTES));
+  return { startSlot: tick(start), endSlot: tick(end) };
+}
+
+/** Same key = same day, time and weeks */
+export function meetingTimeKey(m: MeetingTime & Pick<Meeting, 'day' | 'weekMask'>): string {
+  const exact = m.startMin === undefined ? '' : `~${m.startMin}-${m.endMin}`;
+  return `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}${exact}`;
+}
+
 /**
  * Parse UTAR time period such as "08:00 AM - 10:00 AM" or "14:00 - 15:30".
+ * Times off the 30-minute grid also return their exact minutes.
  */
-export function parseTimePeriod(raw: string): { startSlot: number; endSlot: number } | null {
+export function parseTimePeriod(raw: string): MeetingTime | null {
   const parts = raw.split(/\s*(?:[-–—]|\bto\b)\s*/i).filter(Boolean);
   if (parts.length < 2) return null;
 
@@ -82,11 +105,15 @@ export function parseTimePeriod(raw: string): { startSlot: number; endSlot: numb
   const endSlot = minutesToSlot(endMin, true);
   if (endSlot <= startSlot) return null;
 
-  return { startSlot, endSlot };
+  const onGrid = slotToMinutes(startSlot) === startMin && slotToMinutes(endSlot) === endMin;
+  return onGrid ? { startSlot, endSlot } : { startSlot, endSlot, startMin, endMin };
 }
 
 export function formatSlotTime(slot: number, use12Hour = false): string {
-  const totalMin = SLOT_ORIGIN_HOUR * 60 + slot * SLOT_MINUTES;
+  return formatClock(slotToMinutes(slot), use12Hour);
+}
+
+export function formatClock(totalMin: number, use12Hour = false): string {
   const hour24 = Math.floor(totalMin / 60);
   const min = totalMin % 60;
   const mm = String(min).padStart(2, '0');
@@ -98,8 +125,9 @@ export function formatSlotTime(slot: number, use12Hour = false): string {
   return `${hour12}:${mm} ${suffix}`;
 }
 
-export function formatMeetingTimeRange(m: Pick<Meeting, 'startSlot' | 'endSlot'>, use12Hour = false): string {
-  return `${formatSlotTime(m.startSlot, use12Hour)}–${formatSlotTime(m.endSlot, use12Hour)}`;
+export function formatMeetingTimeRange(m: MeetingTime, use12Hour = false): string {
+  const { start, end } = meetingMinutes(m);
+  return `${formatClock(start, use12Hour)}–${formatClock(end, use12Hour)}`;
 }
 
 function readWeekMask(raw: string): number {
@@ -204,9 +232,9 @@ export function timeRangeToMask(startSlot: number, endSlot: number): number {
 export function meetingsClash(a: Meeting, b: Meeting): boolean {
   if (a.day !== b.day) return false;
   if ((a.weekMask & b.weekMask) === 0) return false;
-  const timeA = timeRangeToMask(a.startSlot, a.endSlot);
-  const timeB = timeRangeToMask(b.startSlot, b.endSlot);
-  return (timeA & timeB) !== 0;
+  const timeA = meetingMinutes(a);
+  const timeB = meetingMinutes(b);
+  return timeA.start < timeB.end && timeB.start < timeA.end;
 }
 
 export function slotOptionsClash(a: SlotOption, b: SlotOption): boolean {

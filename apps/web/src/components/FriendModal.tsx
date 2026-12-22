@@ -84,6 +84,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
             <input
               type="text"
               readOnly
+              aria-label="My share link"
               value={myShareUrl || 'Select courses to generate a share link'}
               className="glass-input flex-1 px-3 py-1.5 rounded-full font-mono text-[11px] min-w-[160px]"
             />
@@ -93,7 +94,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               disabled={!myShareUrl}
               onClick={() => void handleCopyMyLink()}
               className="px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy</span>
@@ -134,7 +135,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               disabled={!friendLink.trim()}
               onClick={handleAddFriend}
               className="px-4 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Friend Overlay</span>

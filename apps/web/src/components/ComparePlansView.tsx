@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { DAY_NAMES, formatMeetingTimeRange, layoutLanes, type GroupedTimetable } from '@clashfree/core';
+import { DAY_NAMES, formatMeetingTimeRange, gridSpan, layoutLanes, type GroupedTimetable } from '@clashfree/core';
 import { Bookmark, CheckCircle2, Trash2 } from 'lucide-react';
 import { usePlannerStore, type PlanSlotKey } from '../store/usePlannerStore';
 import { getCourseColor } from '../styles/colors';
@@ -46,14 +46,15 @@ function MiniTimetablePreview({
               className="relative border-l first:border-l-0"
               style={{ borderColor: 'var(--glass-hairline)' }}
             >
-              {layoutLanes(items, (it) => it.meeting).map(({ item: it, laneIdx, laneCount }, idx) => {
+              {layoutLanes(items, (it) => gridSpan(it.meeting)).map(({ item: it, laneIdx, laneCount }, idx) => {
                 const widthPct = 100 / laneCount;
                 const leftPct = laneIdx * widthPct;
 
-                const topPct = Math.max(0, ((it.meeting.startSlot - startSlot) / span) * 100);
+                const drawn = gridSpan(it.meeting);
+                const topPct = Math.max(0, ((drawn.startSlot - startSlot) / span) * 100);
                 const heightPct = Math.max(
                   10,
-                  ((it.meeting.endSlot - it.meeting.startSlot) / span) * 100
+                  ((drawn.endSlot - drawn.startSlot) / span) * 100
                 );
                 const color = getCourseColor(it.slot.courseCode, allCodes, theme);
                 return (
@@ -177,7 +178,7 @@ export function ComparePlansView() {
                       showToast(`Saved as Plan ${key}`);
                     }}
                     className="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     Save Current Plan Here
                   </button>
@@ -243,7 +244,7 @@ export function ComparePlansView() {
                 type="button"
                 onClick={() => activateBookmark(timetable, saved.label)}
                 className="mt-auto w-full py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Use in Panic Mode</span>

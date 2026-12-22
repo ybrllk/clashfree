@@ -21,7 +21,7 @@ export function DemoNotice({ onOpenImport }: { onOpenImport: () => void }) {
         type="button"
         onClick={onOpenImport}
         className="px-3.5 py-1.5 rounded-full font-semibold cursor-pointer"
-        style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+        style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
       >
         Load My Courses
       </button>

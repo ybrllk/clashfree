@@ -1,4 +1,4 @@
-import { DAY_NAMES, SLOT_MINUTES, SLOT_ORIGIN_HOUR, weekMaskToList } from '../bitmask.js';
+import { DAY_NAMES, meetingMinutes, weekMaskToList } from '../bitmask.js';
 import { addDaysIso, toWeekMonday, type AcademicHoliday } from '../calendar/trimesters.js';
 import type { FriendSlotSummary, GroupedTimetable, SlotOption } from '../types.js';
 
@@ -115,8 +115,7 @@ export function generateIcsCalendar(
       const weeks = weekMaskToList(meeting.weekMask).filter((w) => !excluded.has(dateOfWeek(w)));
       if (weeks.length === 0) return;
 
-      const startMin = SLOT_ORIGIN_HOUR * 60 + meeting.startSlot * SLOT_MINUTES;
-      const endMin = SLOT_ORIGIN_HOUR * 60 + meeting.endSlot * SLOT_MINUTES;
+      const { start: startMin, end: endMin } = meetingMinutes(meeting);
       const first = weeks[0]!;
       const last = weeks[weeks.length - 1]!;
 

@@ -34,7 +34,7 @@ export function VerificationBanner() {
           type="button"
           aria-label="Dismiss verification report"
           onClick={dismissVerificationReport}
-          className="w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-[var(--pill-hover)]"
+          className="tap w-6 h-6 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-[var(--pill-hover)]"
         >
           <X className="w-3.5 h-3.5" />
         </button>
