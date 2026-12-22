@@ -9,9 +9,24 @@ import {
   UNITREG_SCHEDULE_PATH,
   type ActiveSyncSession,
   type ExtensionSettings,
+  type RuntimeMessage,
 } from './protocol.js';
 
 const PILL_ID = 'clashfree-unitreg-pill';
+const HIDDEN_KEY = 'clashfree-pill-hidden';
+const REDIRECT_KEY = 'clashfree-redirects';
+
+interface BackgroundReply {
+  ok: boolean;
+  error?: string;
+}
+
+/** Sends a message to the background worker and turns its error replies into exceptions. */
+async function ask<T>(message: RuntimeMessage): Promise<T> {
+  const res = (await chrome.runtime.sendMessage(message)) as (T & BackgroundReply) | undefined;
+  if (!res?.ok) throw new Error(res?.error ?? 'The ClashFree extension did not respond. Reload this page.');
+  return res;
+}
 
 interface PillButton {
   label: string;
@@ -20,6 +35,7 @@ interface PillButton {
 }
 
 function renderFloatingPill(title: string, subtitle?: string, buttons: PillButton[] = []): void {
+  if (sessionStorage.getItem(HIDDEN_KEY)) return;
   let root = document.getElementById(PILL_ID);
   if (!root) {
     root = document.createElement('div');
@@ -86,6 +102,27 @@ function renderFloatingPill(title: string, subtitle?: string, buttons: PillButto
   }
 
   topRow.appendChild(textCol);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = '✕';
+  closeBtn.title = 'Hide ClashFree in this tab';
+  closeBtn.setAttribute('aria-label', 'Hide ClashFree in this tab');
+  Object.assign(closeBtn.style, {
+    marginLeft: 'auto',
+    alignSelf: 'flex-start',
+    border: 'none',
+    background: 'transparent',
+    color: '#475569',
+    fontSize: '13px',
+    cursor: 'pointer',
+    padding: '2px 4px',
+  });
+  closeBtn.addEventListener('click', () => {
+    sessionStorage.setItem(HIDDEN_KEY, '1');
+    document.getElementById(PILL_ID)?.remove();
+  });
+  topRow.appendChild(closeBtn);
   root.appendChild(topRow);
 
   if (buttons.length > 0) {
@@ -125,17 +162,24 @@ function getCurrentPageNumber(): number {
     'form[name="frmRefresh"] input[name="reqCPage"], input[name="reqCPage"]'
   )?.value;
   const fromUrl = new URLSearchParams(window.location.search).get('reqCPage');
-  const parsed = parseInt(fromInput ?? fromUrl ?? '1', 10);
+  // The hidden input is often present but empty, so fall through on '' as well
+  const parsed = parseInt(fromInput || fromUrl || '1', 10);
   return !Number.isNaN(parsed) && parsed >= 1 ? parsed : 1;
 }
 
 async function finishAndSendToClashFree(fullHtml: string, settings: ExtensionSettings): Promise<void> {
   const trimesterLabel = extractTrimesterLabel(fullHtml);
   renderFloatingPill('Sending all captured courses to ClashFree…');
-  const finishRes = (await chrome.runtime.sendMessage({
-    type: 'FINISH_SYNC',
-    trimesterLabel,
-  })) as { courseCount: number; pageCount: number; autoLogout: boolean };
+  let finishRes: { courseCount: number; pageCount: number; autoLogout: boolean };
+  try {
+    finishRes = await ask({ type: 'FINISH_SYNC', trimesterLabel });
+  } catch (err) {
+    // Stay logged in and keep the basket so the student can simply try again
+    renderFloatingPill('Could not send to ClashFree', err instanceof Error ? err.message : String(err), [
+      { label: 'Try Again', primary: true, onClick: () => void finishAndSendToClashFree(fullHtml, settings) },
+    ]);
+    return;
+  }
 
   renderFloatingPill(
     `Sent ${finishRes.courseCount} courses (${finishRes.pageCount} page${finishRes.pageCount === 1 ? '' : 's'})!`,
@@ -151,8 +195,12 @@ async function finishAndSendToClashFree(fullHtml: string, settings: ExtensionSet
 
 async function runCollector(
   session: ActiveSyncSession,
-  settings: ExtensionSettings
+  settings: ExtensionSettings,
+  captured: { courseCount: number; pageCount: number }
 ): Promise<void> {
+  // Starting a new sync always brings a hidden pill back
+  if (session.armed) sessionStorage.removeItem(HIDDEN_KEY);
+
   const url = window.location.href;
   const isLogin = url.toLowerCase().includes('login');
   const isLogout = url.toLowerCase().includes('logout');
@@ -174,27 +222,44 @@ async function runCollector(
 
   // Logged in, not yet on masterSchedule.jsp
   if (!isSchedule) {
-    if (session.armed) {
+    const scheduleUrl = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
+    const redirects = Number(sessionStorage.getItem(REDIRECT_KEY) ?? '0');
+    // UnitReg sends students back here when the preview is closed to them; two tries avoids a loop
+    if (session.armed && redirects < 2) {
+      sessionStorage.setItem(REDIRECT_KEY, String(redirects + 1));
       renderFloatingPill('Opening Course Timetable Preview…');
-      window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
+      window.location.href = scheduleUrl;
+      return;
+    }
+    const openPreview: PillButton = {
+      label: 'Open Timetable Preview',
+      primary: captured.courseCount === 0,
+      onClick: () => {
+        window.location.href = scheduleUrl;
+      },
+    };
+    if (captured.courseCount > 0) {
+      renderFloatingPill(`${captured.courseCount} courses captured`, 'Send them now, or capture more pages first.', [
+        {
+          label: `Send ${captured.courseCount} Courses to ClashFree`,
+          primary: true,
+          onClick: () => void finishAndSendToClashFree('', settings),
+        },
+        openPreview,
+      ]);
     } else {
       renderFloatingPill(
-        'ClashFree Ready',
-        'Open Course Timetable Preview to capture all offered courses.',
-        [
-          {
-            label: 'Open Timetable Preview',
-            primary: true,
-            onClick: async () => {
-              await chrome.runtime.sendMessage({ type: 'START_UNITREG_SYNC', openTab: false });
-              window.location.href = `${window.location.origin}${UNITREG_SCHEDULE_PATH}`;
-            },
-          },
-        ]
+        session.armed ? 'UnitReg did not open the Timetable Preview' : 'ClashFree Ready',
+        session.armed
+          ? 'The preview may not be open for you yet. You can try again.'
+          : 'Open Course Timetable Preview to capture all offered courses.',
+        [openPreview]
       );
     }
     return;
   }
+
+  sessionStorage.removeItem(REDIRECT_KEY);
 
   // On masterSchedule.jsp — ALWAYS auto-capture the current visible page into the multi-page basket!
   const fullHtml = document.body.innerHTML;
@@ -207,11 +272,11 @@ async function runCollector(
       {
         label: 'Force Capture Page',
         onClick: async () => {
-          const rec = (await chrome.runtime.sendMessage({
+          const rec = await ask<{ courseCount: number; pageCount: number }>({
             type: 'RECORD_PAGE_HTML',
             pageNumber: pageNum,
             html: overviewHtml,
-          })) as { courseCount: number; pageCount: number };
+          });
           renderFloatingPill(
             `Captured ${rec.courseCount} courses (${rec.pageCount} page${rec.pageCount === 1 ? '' : 's'})`,
             'Click Send to ClashFree when done.',
@@ -230,11 +295,11 @@ async function runCollector(
   }
 
   // Auto-record THIS page into the basket (deduplicated by pageNum in background.ts!)
-  const rec = (await chrome.runtime.sendMessage({
+  const rec = await ask<{ courseCount: number; pageCount: number }>({
     type: 'RECORD_PAGE_HTML',
     pageNumber: pageNum,
     html: overviewHtml,
-  })) as { courseCount: number; pageCount: number };
+  });
 
   const hasFrmRefresh = Boolean(
     document.forms.namedItem('frmRefresh') || document.querySelector('input[name="reqCPage"]')
@@ -277,10 +342,12 @@ async function runCollector(
 
 void (async () => {
   try {
-    const res = (await chrome.runtime.sendMessage({ type: 'GET_SYNC_SESSION' })) as {
+    const res = await ask<{
       session: ActiveSyncSession | null;
       settings: ExtensionSettings;
-    };
+      courseCount: number;
+      pageCount: number;
+    }>({ type: 'GET_SYNC_SESSION' });
     const session: ActiveSyncSession = res.session ?? {
       armed: false,
       startedAt: 0,
@@ -288,8 +355,8 @@ void (async () => {
       pagesHtml: [],
       targetUrl: res.settings.targetUrl,
     };
-    await runCollector(session, res.settings);
-  } catch {
-    // Ignore if extension reloaded
+    await runCollector(session, res.settings, res);
+  } catch (err) {
+    renderFloatingPill('ClashFree hit a problem', err instanceof Error ? err.message : String(err));
   }
 })();

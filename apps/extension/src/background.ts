@@ -1,4 +1,5 @@
 import { parseUtarHtmlPages, type ExtensionSyncPayload } from '@clashfree/core';
+import { addPageToBasket, resolveTargetUrl } from './basket.js';
 import {
   DEFAULT_CLASHFREE_URL,
   UNITREG_LOGIN_URL,
@@ -20,10 +21,11 @@ async function getState(): Promise<ExtensionStorageState> {
     'settings',
     'lastSync',
   ])) as ExtensionStorageState;
+  const settings = { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) };
   return {
     syncSession: data.syncSession ?? null,
     pendingPayload: data.pendingPayload ?? null,
-    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+    settings: { ...settings, targetUrl: resolveTargetUrl(settings.targetUrl) },
     lastSync: data.lastSync ?? null,
   };
 }
@@ -36,7 +38,7 @@ async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: s
   const normalizedTarget = targetUrl.replace(/\/$/, '');
   const existing =
     tabs.find((t) => t.url && t.url.startsWith(normalizedTarget)) ??
-    tabs.find((t) => t.url && t.url.includes('ybrllk.github.io/clashfree')) ??
+    tabs.find((t) => t.url && t.url.startsWith(DEFAULT_CLASHFREE_URL)) ??
     (normalizedTarget.includes('localhost')
       ? tabs.find((t) => t.url && t.url.includes('localhost:5173'))
       : undefined);
@@ -46,21 +48,30 @@ async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: s
     if (existing.windowId !== undefined) {
       await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
     }
-    // Attempt immediate push to content-clashfree.ts (if not ready yet, it will consume pendingPayload on load)
-    chrome.tabs.sendMessage(existing.id, { type: 'DELIVER_SYNC_PAYLOAD', payload }).catch(() => {});
+    // Push straight to the open tab. Once delivered, clear the stored copy: otherwise the next page
+    // reload would apply this old sync again over whatever the student changed since.
+    // If the tab isn't ready yet this rejects, and the page picks up pendingPayload when it loads.
+    chrome.tabs
+      .sendMessage(existing.id, { type: 'DELIVER_SYNC_PAYLOAD', payload })
+      .then(() => chrome.storage.local.set({ pendingPayload: null }))
+      .catch(() => {});
   } else {
     await chrome.tabs.create({ url: targetUrl });
   }
 }
 
 chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResponse) => {
-  void (async () => {
+  // Without this catch, a failure (e.g. storage full) would leave the UnitReg pill waiting forever
+  const fail = (err: unknown): void =>
+    sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+
+  (async () => {
     const state = await getState();
     const settings = state.settings ?? DEFAULT_SETTINGS;
 
     switch (message.type) {
       case 'START_UNITREG_SYNC': {
-        const targetUrl = message.targetUrl || settings.targetUrl || DEFAULT_CLASHFREE_URL;
+        const targetUrl = resolveTargetUrl(message.targetUrl || settings.targetUrl);
         const session: ActiveSyncSession = {
           armed: true,
           autoStep: Boolean(message.autoStep),
@@ -95,17 +106,19 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
 
       case 'RECORD_PAGE_HTML': {
         const session: ActiveSyncSession = state.syncSession ?? {
-          armed: true,
+          armed: false,
           autoStep: false,
           startedAt: Date.now(),
           currentPage: message.pageNumber,
           pagesHtml: [],
           targetUrl: settings.targetUrl,
         };
-        const pages = [...session.pagesHtml];
-        pages[Math.max(0, message.pageNumber - 1)] = message.html;
+        const pages = addPageToBasket(session.pagesHtml, message.pageNumber, message.html);
         const updated: ActiveSyncSession = {
           ...session,
+          // The schedule was reached, so stop steering the tab there. The student must stay free
+          // to open any other UnitReg page (such as registration itself).
+          armed: false,
           currentPage: message.pageNumber,
           pagesHtml: pages,
         };
@@ -121,6 +134,10 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         const pages = (session?.pagesHtml ?? []).filter(Boolean);
         const parsed = parseUtarHtmlPages(pages);
         const verifiedAt = new Date().toISOString();
+        if (parsed.courses.length === 0) {
+          sendResponse({ ok: false, error: 'No courses were captured yet. Open the Course Timetable Preview first.' });
+          break;
+        }
 
         const payload: ExtensionSyncPayload = {
           type: 'CLASHFREE_EXTENSION_SYNC',
@@ -128,10 +145,11 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           source: 'utar-unitreg',
           trimesterLabel: message.trimesterLabel || `UTAR UnitReg Verified (${parsed.courses.length} courses)`,
           courses: parsed.courses,
-          htmlPages: pages,
           verifiedAt,
         };
 
+        await deliverToClashFreeTab(payload, session?.targetUrl || settings.targetUrl);
+        // Empty the basket only after delivery, so a failed send can be retried
         await chrome.storage.local.set({
           syncSession: null,
           lastSync: {
@@ -142,7 +160,6 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           },
         });
 
-        await deliverToClashFreeTab(payload, session?.targetUrl || settings.targetUrl);
         sendResponse({
           ok: true,
           courseCount: parsed.courses.length,
@@ -182,6 +199,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
           ...settings,
           ...message.settings,
         };
+        nextSettings.targetUrl = resolveTargetUrl(nextSettings.targetUrl);
         await chrome.storage.local.set({ settings: nextSettings });
         sendResponse({ ok: true, settings: nextSettings });
         break;
@@ -193,7 +211,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         break;
       }
     }
-  })();
+  })().catch(fail);
 
   return true; // Keep message channel open for async sendResponse
 });

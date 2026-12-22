@@ -9,8 +9,21 @@ function announceReady(): void {
   );
 }
 
+// A payload picked up before the React app is listening waits here until the app says hello
+let waitingPayload: ExtensionSyncPayload | null = null;
+let appReady = false;
+
 function forwardPayloadToPage(payload: ExtensionSyncPayload): void {
-  window.postMessage(payload, window.location.origin);
+  if (appReady) window.postMessage(payload, window.location.origin);
+  else waitingPayload = payload;
+}
+
+function onAppReady(): void {
+  appReady = true;
+  if (waitingPayload) {
+    window.postMessage(waitingPayload, window.location.origin);
+    waitingPayload = null;
+  }
 }
 
 // Listen for requests from the ClashFree web app (e.g. clicking "Sync from UTAR UnitReg")
@@ -19,8 +32,14 @@ window.addEventListener('message', (event) => {
   const data = event.data as { type?: string } | undefined;
   if (!data) return;
 
+  // The app pings when it mounts (script loaded first) or answers our READY (app mounted first)
   if (data.type === 'CLASHFREE_PING_EXTENSION') {
     announceReady();
+    onAppReady();
+    return;
+  }
+  if (data.type === 'CLASHFREE_APP_READY') {
+    onAppReady();
     return;
   }
 
@@ -49,8 +68,7 @@ void (async () => {
       payload?: ExtensionSyncPayload | null;
     };
     if (res?.payload) {
-      // Wait a tick for React app listeners to attach on initial load
-      setTimeout(() => forwardPayloadToPage(res.payload!), 350);
+      forwardPayloadToPage(res.payload);
     }
   } catch {
     // Ignore if service worker is waking up
