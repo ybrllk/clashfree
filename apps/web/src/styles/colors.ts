@@ -58,20 +58,52 @@ export const APPLE_COURSE_PALETTE: readonly CourseColorToken[] = [
   },
 ];
 
+function preferredPaletteIndex(courseCode: string): number {
+  let hash = 0;
+  for (let i = 0; i < courseCode.length; i++) hash = (hash * 31 + courseCode.charCodeAt(i)) >>> 0;
+  return hash % APPLE_COURSE_PALETTE.length;
+}
+
+let cachedKey = '';
+let cachedMap = new Map<string, number>();
+
+/** Gives every visible course its own color; colors only repeat past 8 courses. */
+function assignPalette(visibleCodes: readonly string[]): Map<string, number> {
+  const key = visibleCodes.join('|');
+  if (key === cachedKey) return cachedMap;
+  const size = APPLE_COURSE_PALETTE.length;
+  const useCount = new Array<number>(size).fill(0);
+  const map = new Map<string, number>();
+  for (const code of visibleCodes) {
+    if (map.has(code)) continue;
+    const fewest = Math.min(...useCount);
+    let idx = preferredPaletteIndex(code);
+    while (useCount[idx]! > fewest) idx = (idx + 1) % size;
+    useCount[idx]!++;
+    map.set(code, idx);
+  }
+  cachedKey = key;
+  cachedMap = map;
+  return map;
+}
+
+/** `visibleCodes` are the courses shown together (the student's selection), not the whole catalog. */
 export function getCourseColor(
   courseCode: string,
-  allCodes: string[],
+  visibleCodes: readonly string[],
   theme: 'light' | 'dark'
 ): CourseColorToken['light'] {
-  const idx = allCodes.indexOf(courseCode);
-  let paletteIdx = idx;
-  if (paletteIdx < 0) {
-    let hash = 0;
-    for (let i = 0; i < courseCode.length; i++) {
-      hash = (hash * 31 + courseCode.charCodeAt(i)) | 0;
-    }
-    paletteIdx = Math.abs(hash);
-  }
-  const token = APPLE_COURSE_PALETTE[paletteIdx % APPLE_COURSE_PALETTE.length]!;
-  return token[theme];
+  const idx = assignPalette(visibleCodes).get(courseCode) ?? preferredPaletteIndex(courseCode);
+  return APPLE_COURSE_PALETTE[idx]![theme];
+}
+
+/** Friend overlay markers, kept apart from the course colors around them */
+const FRIEND_COLORS = {
+  light: ['#FF2D55', '#5856D6', '#00A3C4', '#FF9500', '#248A3D'],
+  dark: ['#FF375F', '#9896FF', '#40C8E0', '#FF9F0A', '#30D158'],
+} as const;
+
+export function getFriendColor(friendIndex: number, theme: 'light' | 'dark'): string {
+  const colors = FRIEND_COLORS[theme];
+  return colors[friendIndex % colors.length]!;
 }
