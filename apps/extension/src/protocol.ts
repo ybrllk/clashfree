@@ -7,8 +7,6 @@ export const DEFAULT_CLASHFREE_URL = 'https://clashfree.barryhuong.com/';
 /** Earlier addresses that now redirect to DEFAULT_CLASHFREE_URL */
 export const RETIRED_CLASHFREE_URLS = ['https://ybrllk.github.io/clashfree'];
 
-export const MAX_UNITREG_PAGES = 25;
-
 export interface ActiveSyncSession {
   armed: boolean;
   autoStep?: boolean;

@@ -5,7 +5,8 @@ A fast, local-first university timetable planner built for **UTAR** students (wi
 ## Live App & Chrome/Edge Extension
 
 - **Web App:** https://clashfree.barryhuong.com/
-- **UTAR UnitReg Live Sync Extension (MV3):** Download directly from **Import → UnitReg Live Sync** inside the web app (`clashfree-extension.zip`), unzip, and load via `chrome://extensions` (or `edge://extensions`) → **Developer mode** → **Load unpacked**.
+- **Load your courses (nothing to install):** **Import → Copy & Paste**. On UnitReg's Course Timetable Preview press `Ctrl + A`, `Ctrl + C`, then `Ctrl + V` in ClashFree, once per page. The copy is read in the browser and never uploaded.
+- **UTAR UnitReg Live Sync Extension (MV3):** Optional, for automatic capture. Download directly from **Import → Live Sync** inside the web app (`clashfree-extension.zip`), unzip, and load via `chrome://extensions` (or `edge://extensions`) → **Developer mode** → **Load unpacked**.
 
 ## Key Features
 

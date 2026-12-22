@@ -24,7 +24,7 @@ export function App() {
   const [importModalState, setImportModalState] = useState<{
     open: boolean;
     tab: ImportModalTab;
-  }>({ open: false, tab: 'html' });
+  }>({ open: false, tab: 'paste' });
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -44,12 +44,12 @@ export function App() {
     <div className="min-h-screen px-3 sm:px-5 py-4">
       <div className="max-w-[1440px] mx-auto space-y-4">
         <TopBar
-          onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })}
+          onOpenImport={() => setImportModalState({ open: true, tab: 'paste' })}
           onOpenFriends={() => setFriendsOpen(true)}
           onOpenExport={() => setExportOpen(true)}
         />
 
-        <DemoNotice onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })} />
+        <DemoNotice onOpenImport={() => setImportModalState({ open: true, tab: 'paste' })} />
 
         <main>
           {activeTab === 'planner' && (
@@ -61,7 +61,7 @@ export function App() {
                 />
               </div>
               <div id="timetable-panel" className="lg:col-span-9 min-w-0 scroll-mt-3">
-                <TimetableGrid onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })} />
+                <TimetableGrid onOpenImport={() => setImportModalState({ open: true, tab: 'paste' })} />
               </div>
               <MobileTimetableJump targetId="timetable-panel" />
             </div>

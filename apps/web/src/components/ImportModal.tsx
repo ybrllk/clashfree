@@ -5,15 +5,17 @@ import {
   parseUtarHtmlPages,
   type ClassMode,
   type ComponentType,
+  type Course,
   type DayIndex,
   type ManualSlotDraft,
 } from '@clashfree/core';
-import { CheckCircle2, FileCode2, Plus, Puzzle, RotateCcw, ScanText, Trash2, Upload } from 'lucide-react';
+import { CheckCircle2, ClipboardPaste, FileCode2, Plus, Puzzle, RotateCcw, ScanText, Trash2, Upload } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { ModalShell } from './ModalShell';
+import { PasteTimetablePanel } from './PasteTimetablePanel';
 import { StructureScannerPanel } from './StructureScannerPanel';
 
-export type ImportModalTab = 'demo' | 'structure' | 'html' | 'manual';
+export type ImportModalTab = 'paste' | 'demo' | 'structure' | 'html' | 'manual';
 
 interface ImportModalProps {
   initialTab?: ImportModalTab;
@@ -32,7 +34,7 @@ const DEFAULT_MANUAL_SLOT: ManualSlotDraft = {
   room: 'KB207',
 };
 
-export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) {
+export function ImportModal({ initialTab = 'paste', onClose }: ImportModalProps) {
   const importCourses = usePlannerStore((s) => s.importCourses);
   const addManualCourse = usePlannerStore((s) => s.addManualCourse);
   const resetToDemoCatalog = usePlannerStore((s) => s.resetToDemoCatalog);
@@ -41,12 +43,15 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const extensionDetected = usePlannerStore((s) => s.extensionDetected);
   const showToast = usePlannerStore((s) => s.showToast);
   const hasOwnCourses = usePlannerStore((s) => s.catalog.some((c) => c.source !== 'demo'));
+  // Manual courses always survive an import, so they aren't part of the keep-or-replace choice
+  const loadedCourseCount = usePlannerStore(
+    (s) => s.catalog.filter((c) => c.source !== 'demo' && c.source !== 'manual').length
+  );
   const [confirmDemo, setConfirmDemo] = useState(false);
 
   const [tab, setTab] = useState<ImportModalTab>(initialTab);
 
   // HTML import state
-  const [htmlInput, setHtmlInput] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [htmlFeedback, setHtmlFeedback] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
@@ -58,6 +63,13 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const [slots, setSlots] = useState<ManualSlotDraft[]>([{ ...DEFAULT_MANUAL_SLOT }]);
   const [manualError, setManualError] = useState<string | null>(null);
 
+  const loadCourses = (courses: Course[], replace: boolean) => {
+    importCourses(courses, replace, true);
+    setTrimesterLabel(`Imported (${courses.length} courses)`);
+    const nothingPicked = usePlannerStore.getState().selectedCourseCodes.length === 0;
+    showToast(`Imported ${courses.length} courses${nothingPicked ? ". Now tick the ones you're taking" : ''}`);
+  };
+
   const handleParseHtml = (pages: string[]) => {
     const res = parseUtarHtmlPages(pages);
     if (res.courses.length === 0) {
@@ -67,12 +79,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
       return;
     }
     setHtmlFeedback(null);
-    importCourses(res.courses, replaceExisting, true);
-    setTrimesterLabel(`Imported (${res.courses.length} courses)`);
-    const nothingPicked = usePlannerStore.getState().selectedCourseCodes.length === 0;
-    showToast(
-      `Imported ${res.courses.length} courses${nothingPicked ? ". Now tick the ones you're taking" : ''}`
-    );
+    loadCourses(res.courses, replaceExisting);
     if (res.warnings.length > 0) setImportWarnings(res.warnings);
     else onClose();
   };
@@ -104,12 +111,13 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   return (
     <ModalShell id="import-modal" label="Import and Manage Courses" title="Import &amp; Manage Courses" onClose={onClose}>
         {/* Segmented Modal Tabs */}
-        <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1 flex-wrap">
+        <div className="glass-pill p-1 rounded-[20px] inline-flex items-center gap-1 flex-wrap">
           {[
-            { id: 'demo' as const, label: 'UnitReg Live Sync', icon: Puzzle },
-            { id: 'structure' as const, label: 'Scan PDF / Shot', icon: ScanText },
-            { id: 'html' as const, label: 'UTAR HTML', icon: FileCode2 },
-            { id: 'manual' as const, label: 'Manual Builder', icon: Plus },
+            { id: 'paste' as const, label: 'Copy & Paste', icon: ClipboardPaste },
+            { id: 'demo' as const, label: 'Live Sync', icon: Puzzle },
+            { id: 'structure' as const, label: 'Scan PDF', icon: ScanText },
+            { id: 'html' as const, label: 'Saved Page', icon: FileCode2 },
+            { id: 'manual' as const, label: 'Manual', icon: Plus },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -129,15 +137,26 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
           ))}
         </div>
 
+        {/* TAB: COPY & PASTE FROM UNITREG */}
+        {tab === 'paste' && (
+          <PasteTimetablePanel
+            loadedCourseCount={loadedCourseCount}
+            onImport={(courses, replace) => {
+              loadCourses(courses, replace);
+              onClose();
+            }}
+          />
+        )}
+
         {/* TAB: PROGRAMME STRUCTURE PDF / SCREENSHOT SCANNER */}
         {tab === 'structure' && <StructureScannerPanel onComplete={onClose} />}
 
-        {/* TAB 1: UTAR HTML PASTE / FILE UPLOAD */}
+        {/* TAB 1: SAVED UTAR HTML FILES */}
         {tab === 'html' && (
           <div className="space-y-3 text-xs">
             <p style={{ color: 'var(--text-secondary)' }}>
               Upload one or more saved <strong>UTAR UnitReg</strong> (<code className="font-mono">masterSchedule.jsp</code>) or{' '}
-              <strong>FGO</strong> HTML pages, or paste the raw HTML below. Multi-session <code className="font-mono">subRow</code>{' '}
+              <strong>FGO</strong> HTML pages. Multi-session <code className="font-mono">subRow</code>{' '}
               slots and week ranges are parsed automatically.
             </p>
 
@@ -163,15 +182,6 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                 }}
               />
             </label>
-
-            <textarea
-              id="textarea-utar-html"
-              value={htmlInput}
-              onChange={(e) => setHtmlInput(e.target.value)}
-              rows={5}
-              placeholder='Or paste HTML containing <div id="overviewSector">...</div> or FGO table rows here...'
-              className="glass-input w-full rounded-2xl p-3 font-mono text-xs"
-            />
 
             {importWarnings.length > 0 && (
               <div
@@ -209,17 +219,6 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                 />
                 <span style={{ color: 'var(--text-secondary)' }}>Replace current catalog with imported courses</span>
               </label>
-
-              <button
-                id="btn-parse-html"
-                type="button"
-                disabled={!htmlInput.trim()}
-                onClick={() => handleParseHtml([htmlInput])}
-                className="px-4 py-2 rounded-full font-semibold cursor-pointer disabled:opacity-40"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-              >
-                Parse &amp; Import HTML
-              </button>
             </div>
           </div>
         )}
@@ -490,7 +489,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                   </ol>
                   <p style={{ color: 'var(--text-secondary)' }}>
                     <strong>Already installed it?</strong> Versions before 0.2.0 don&apos;t work on this address. Remove the old one
-                    and load this one instead. On a phone, use <strong>UTAR HTML</strong> or <strong>Manual Builder</strong>.
+                    and load this one instead. On a phone, use <strong>Copy &amp; Paste</strong> or <strong>Manual</strong>.
                   </p>
                   <a
                     href="./clashfree-extension.zip"

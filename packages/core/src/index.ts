@@ -1,6 +1,7 @@
 export * from './types.js';
 export * from './bitmask.js';
 export * from './parsers/utarHtmlParser.js';
+export * from './parsers/unitRegPages.js';
 export * from './parsers/adapters.js';
 export * from './parsers/verifyDiff.js';
 export * from './parsers/structureExtractor.js';
