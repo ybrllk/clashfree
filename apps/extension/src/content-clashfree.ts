@@ -9,20 +9,33 @@ function announceReady(): void {
   );
 }
 
-// A payload picked up before the React app is listening waits here until the app says hello
-let waitingPayload: ExtensionSyncPayload | null = null;
 let appReady = false;
+/** verifiedAt of the last sync given to the app on this page load */
+let lastHandedOver: string | null = null;
 
-function forwardPayloadToPage(payload: ExtensionSyncPayload): void {
-  if (appReady) window.postMessage(payload, window.location.origin);
-  else waitingPayload = payload;
+/** Gives a sync to the running app, then lets the background drop its stored copy. */
+function handOver(payload: ExtensionSyncPayload): void {
+  if (payload.verifiedAt === lastHandedOver) return;
+  lastHandedOver = payload.verifiedAt;
+  window.postMessage(payload, window.location.origin);
+  chrome.runtime
+    .sendMessage({ type: 'CONFIRM_PAYLOAD_DELIVERED', verifiedAt: payload.verifiedAt })
+    .catch(() => {});
 }
 
-function onAppReady(): void {
+// The stored sync is only fetched once the app is listening. If the app's JavaScript never loads,
+// the sync stays in storage and the next page load gets it.
+async function onAppReady(): Promise<void> {
+  if (appReady) return;
   appReady = true;
-  if (waitingPayload) {
-    window.postMessage(waitingPayload, window.location.origin);
-    waitingPayload = null;
+  try {
+    const res = (await chrome.runtime.sendMessage({ type: 'GET_PENDING_PAYLOAD' })) as {
+      payload?: ExtensionSyncPayload | null;
+    };
+    // A sync pushed while we were asking is at least as new as the stored one we asked for
+    if (res?.payload && lastHandedOver === null) handOver(res.payload);
+  } catch {
+    // The sync is still stored, so the next page load retries
   }
 }
 
@@ -35,11 +48,11 @@ window.addEventListener('message', (event) => {
   // The app pings when it mounts (script loaded first) or answers our READY (app mounted first)
   if (data.type === 'CLASHFREE_PING_EXTENSION') {
     announceReady();
-    onAppReady();
+    void onAppReady();
     return;
   }
   if (data.type === 'CLASHFREE_APP_READY') {
-    onAppReady();
+    void onAppReady();
     return;
   }
 
@@ -52,25 +65,12 @@ window.addEventListener('message', (event) => {
   }
 });
 
-// Receive live pushed payloads from background.ts
+// Receive live pushed payloads from background.ts. Before the app is ready they can be ignored:
+// background.ts stores every sync before pushing it, and onAppReady picks it up from there.
 chrome.runtime.onMessage.addListener((message: { type?: string; payload?: ExtensionSyncPayload }) => {
-  if (message.type === 'DELIVER_SYNC_PAYLOAD' && message.payload) {
-    forwardPayloadToPage(message.payload);
+  if (message.type === 'DELIVER_SYNC_PAYLOAD' && message.payload && appReady) {
+    handOver(message.payload);
   }
 });
 
-// Announce ready & consume any pending payload stored while ClashFree tab was opening
 announceReady();
-
-void (async () => {
-  try {
-    const res = (await chrome.runtime.sendMessage({ type: 'CONSUME_PENDING_PAYLOAD' })) as {
-      payload?: ExtensionSyncPayload | null;
-    };
-    if (res?.payload) {
-      forwardPayloadToPage(res.payload);
-    }
-  } catch {
-    // Ignore if service worker is waking up
-  }
-})();
