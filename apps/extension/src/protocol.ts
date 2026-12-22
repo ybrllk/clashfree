@@ -7,6 +7,8 @@ export const DEFAULT_CLASHFREE_URL = 'https://clashfree.barryhuong.com/';
 /** Earlier addresses that now redirect to DEFAULT_CLASHFREE_URL */
 export const RETIRED_CLASHFREE_URLS = ['https://ybrllk.github.io/clashfree'];
 
+export const MAX_UNITREG_PAGES = 25;
+
 export interface ActiveSyncSession {
   armed: boolean;
   autoStep?: boolean;
@@ -42,8 +44,10 @@ export type RuntimeMessage =
   | { type: 'RECORD_PAGE_HTML'; pageNumber: number; html: string }
   | { type: 'FINISH_SYNC'; trimesterLabel?: string }
   | { type: 'CANCEL_SYNC'; reason?: string }
+  /** Reads the stored sync without clearing it */
   | { type: 'GET_PENDING_PAYLOAD' }
-  | { type: 'CONFIRM_DELIVERY'; verifiedAt: string }
+  /** The running app was given the sync with this verifiedAt, so its stored copy can go */
+  | { type: 'CONFIRM_PAYLOAD_DELIVERED'; verifiedAt: string }
   | { type: 'GET_STATUS' }
   | { type: 'UPDATE_SETTINGS'; settings: Partial<ExtensionSettings> }
   | { type: 'OPEN_CLASHFREE' };

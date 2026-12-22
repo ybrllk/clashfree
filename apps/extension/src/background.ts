@@ -1,6 +1,5 @@
 import { parseUtarHtmlPages, type ExtensionSyncPayload } from '@clashfree/core';
 import { addPageToBasket, resolveTargetUrl } from './basket.js';
-import { afterDelivery } from './delivery.js';
 import {
   DEFAULT_CLASHFREE_URL,
   UNITREG_LOGIN_URL,
@@ -31,8 +30,27 @@ async function getState(): Promise<ExtensionStorageState> {
   };
 }
 
+// Changes to pendingPayload run one at a time. Otherwise a new sync could be stored between the
+// check and the clear in clearDeliveredPayload, and be wiped by it.
+let pendingQueue: Promise<unknown> = Promise.resolve();
+function changePending(change: () => Promise<void>): Promise<void> {
+  const result = pendingQueue.then(change);
+  pendingQueue = result.catch(() => {});
+  return result;
+}
+
+/** Clears the stored sync once the app has it, unless a newer one has replaced it meanwhile. */
+function clearDeliveredPayload(verifiedAt: string): Promise<void> {
+  return changePending(async () => {
+    const { pendingPayload } = await getState();
+    if (pendingPayload?.verifiedAt === verifiedAt) {
+      await chrome.storage.local.set({ pendingPayload: null });
+    }
+  });
+}
+
 async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: string): Promise<void> {
-  await chrome.storage.local.set({ pendingPayload: payload });
+  await changePending(() => chrome.storage.local.set({ pendingPayload: payload }));
 
   // Prioritize an already-open tab matching targetUrl (never jump to an unrelated dead localhost tab!)
   const tabs = await chrome.tabs.query({});
@@ -49,8 +67,8 @@ async function deliverToClashFreeTab(payload: ExtensionSyncPayload, targetUrl: s
     if (existing.windowId !== undefined) {
       await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
     }
-    // Push straight to the open tab. If the tab isn't ready yet this rejects, and the page picks up
-    // pendingPayload when it loads. Either way the stored copy goes on CONFIRM_DELIVERY.
+    // Push straight to the open tab. The stored copy stays until the page confirms that the running
+    // app got it. If the tab isn't ready, the page picks up pendingPayload when its app starts.
     chrome.tabs.sendMessage(existing.id, { type: 'DELIVER_SYNC_PAYLOAD', payload }).catch(() => {});
   } else {
     await chrome.tabs.create({ url: targetUrl });
@@ -177,12 +195,10 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, _sender, sendResp
         break;
       }
 
-      // Cleared only now: otherwise a page reload would apply this old sync again over whatever the
-      // student changed since, and clearing earlier would lose it when the app fails to load
-      case 'CONFIRM_DELIVERY': {
-        await chrome.storage.local.set({
-          pendingPayload: afterDelivery(state.pendingPayload ?? null, message.verifiedAt),
-        });
+      case 'CONFIRM_PAYLOAD_DELIVERED': {
+        // Without this, the next page reload would apply this old sync again over whatever the
+        // student changed since
+        await clearDeliveredPayload(message.verifiedAt);
         sendResponse({ ok: true });
         break;
       }
