@@ -1,9 +1,11 @@
 import {
   DAY_NAMES,
   formatSlotTime,
+  layoutLanes,
   type GroupedTimetable,
 } from '@clashfree/core';
 import { getCourseColor } from '../styles/colors';
+import { downloadBlob } from './browser';
 
 export type PngAspect = '16:9' | '9:16';
 
@@ -75,7 +77,8 @@ export function renderTimetableToCanvas(
   for (const b of blobs) {
     const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
     grad.addColorStop(0, b.color);
-    grad.addColorStop(1, 'transparent');
+    // Fade to the same hue: 'transparent' is transparent black and leaves a grey halo in some browsers
+    grad.addColorStop(1, b.color.replace(/[\d.]+\)$/, '0)'));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
   }
@@ -224,14 +227,7 @@ export function renderTimetableToCanvas(
 
   for (let d = 0; d < numDays; d++) {
     const dayBlocks = blocks.filter((b) => b.day === d);
-    dayBlocks.forEach((b) => {
-      // Find blocks sharing time range on same day (e.g. odd vs even week)
-      const overlapping = dayBlocks.filter(
-        (other) => other.startSlot < b.endSlot && other.endSlot > b.startSlot
-      );
-      const laneCount = overlapping.length;
-      const laneIdx = overlapping.indexOf(b);
-
+    layoutLanes(dayBlocks, (b) => b).forEach(({ item: b, laneIdx, laneCount }) => {
       const pad = 6;
       const laneW = (colW - pad * (laneCount + 1)) / laneCount;
       const bx = gridX + timeColW + d * colW + pad + laneIdx * (laneW + pad);
@@ -299,9 +295,7 @@ export function renderTimetableToCanvas(
 export function downloadTimetablePng(opts: PngExportOptions, filename: string): void {
   const canvas = document.createElement('canvas');
   renderTimetableToCanvas(canvas, opts);
-  const url = canvas.toDataURL('image/png');
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
+  canvas.toBlob((blob) => {
+    if (blob) downloadBlob(blob, filename);
+  }, 'image/png');
 }

@@ -1,4 +1,4 @@
-import { parseDay, parseTimePeriod, parseWeekNumber } from '../bitmask.js';
+import { isReadableWeekText, parseDay, parseTimePeriod, parseWeekNumber } from '../bitmask.js';
 import type {
   ClassMode,
   ComponentGroup,
@@ -256,13 +256,14 @@ function parseSubjectHeader(cellText: string): { code: string; name: string; cre
   // "UCCD2044 - OBJECT-ORIENTED PROGRAMMING [4.00]"
   // "UALJ2013 - INTRODUCTION TO JAPANESE [3.00] Additional Information *Subject to Change"
   // "MPU32013 - BAHASA KEBANGSAAN A [3.00]"
+  // Text after the [credits] bracket, whatever it says, is never part of the name
   const match = cellText.match(
-    /^([A-Z]{2,5}\d{3,5}[A-Z]?)\s*[-–—]\s*([^[\r\n]+?)(?:\s*\[\s*([\d.]+)\s*\])?(?:\s+Additional\s+Information|\s*\*|$)/i
+    /^([A-Z]{2,5}\d{3,5}[A-Z]?)\s*[-–—:]\s*(.+?)\s*(?:\[\s*(\d+(?:\.\d+)?)\s*\].*)?$/i
   );
   if (!match) return null;
 
   const code = match[1]!.toUpperCase().trim();
-  const name = match[2]!.trim();
+  const name = match[2]!.replace(/\s*(?:\bAdditional\s+Information\b|\*).*$/i, '').trim();
   if (!name) return null;
 
   const parsedCr = match[3] ? Math.round(parseFloat(match[3])) : parseInt(code.slice(-1), 10);
@@ -270,6 +271,8 @@ function parseSubjectHeader(cellText: string): { code: string; name: string; cre
 
   return { code, name, creditHours };
 }
+
+const COURSE_CODE_START = /^[A-Z]{2,5}\d{3,5}[A-Z]?\b/i;
 
 function isHeaderRow(cells: string[]): boolean {
   if (cells.length < 6) return false;
@@ -308,6 +311,14 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
           if (!courseMap.has(parsed.code)) {
             courseMap.set(parsed.code, { ...parsed, source });
           }
+          continue;
+        }
+        if (COURSE_CODE_START.test(cells[0] ?? '')) {
+          // Looks like a subject header we can't read. Stop here: its rows must not be
+          // filed under the previous subject.
+          warnings.push(`Page ${pageIdx + 1}: skipped unreadable subject header "${(cells[0] ?? '').slice(0, 60)}"`);
+          currentCourse = null;
+          lastSlotKey = null;
           continue;
         }
       }
@@ -362,6 +373,11 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
       // Standard slot row: dynamically locate Day column so extra columns (ClassMode, Lecturer, etc.) never break indexing
       const dayIdx = cells.findIndex((c) => parseDay(c) !== null);
       if (dayIdx < 3) {
+        if (cells.length > 6 && /^\d+$/.test((cells[0] ?? '').trim())) {
+          // A slot number with no day/time yet (TBA). Dropping it silently would hide a real class.
+          warnings.push(`Page ${pageIdx + 1}: ${currentCourse.code} slot ${cells[0]} has no day/time yet, so it was left out`);
+          lastSlotKey = null;
+        }
         continue;
       }
 
@@ -395,6 +411,9 @@ export function parseUtarHtmlPages(htmlPages: string[]): ParseResult {
 
       const type = normalizeComponentType(typeRaw);
       const mode = normalizeClassMode(modeRaw || (room.toUpperCase().includes('OTL') ? 'OTL' : 'F2F'));
+      if (weekRaw.trim() && !isReadableWeekText(weekRaw)) {
+        warnings.push(`Page ${pageIdx + 1}: couldn't read weeks "${weekRaw}" for ${currentCourse.code}, assumed W1–14`);
+      }
       const { weekMask, weeksLabel } = parseWeekNumber(weekRaw);
       const componentId = `${currentCourse.code}:${type}`;
       const normalizedGroup = group.toUpperCase().startsWith(type) ? group.toUpperCase() : `${type}${group}`;

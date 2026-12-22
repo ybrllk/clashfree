@@ -87,7 +87,7 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
               id={`nav-tab-${id}`}
               type="button"
               onClick={() => setActiveTab(id)}
-              className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
+              className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
               style={
                 active
                   ? {

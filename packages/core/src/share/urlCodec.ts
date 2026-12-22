@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync, strFromU8, strToU8 } from 'fflate';
-import { formatWeekMask } from '../bitmask.js';
+import { MAX_WEEKS, SLOTS_PER_DAY, formatWeekMask } from '../bitmask.js';
 import type {
   ClassMode,
   ComponentType,
@@ -57,6 +57,36 @@ export function encodeTimetableToToken(timetable: GroupedTimetable, nickname?: s
   return bytesToBase64Url(compressed);
 }
 
+const COMPONENT_TYPES: readonly ComponentType[] = ['L', 'T', 'P', 'OTHER'];
+
+function isIntIn(value: unknown, min: number, max: number): value is number {
+  return Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+}
+
+/**
+ * Share links are untrusted input that gets saved to localStorage, so every field is checked:
+ * one out-of-range day would otherwise crash the grid on every later visit.
+ */
+function isValidWireSlot(entry: unknown): entry is WirePayloadV1['s'][number] {
+  if (!Array.isArray(entry) || entry.length < 7) return false;
+  const [code, name, type, group, slotNumber, , meetings] = entry as unknown[];
+  return (
+    [code, name, group, slotNumber].every((v) => typeof v === 'string' && v.length <= 200) &&
+    COMPONENT_TYPES.includes(type as ComponentType) &&
+    Array.isArray(meetings) &&
+    meetings.every(
+      (m) =>
+        Array.isArray(m) &&
+        isIntIn(m[0], 0, 6) &&
+        isIntIn(m[1], 0, SLOTS_PER_DAY - 1) &&
+        isIntIn(m[2], m[1] + 1, SLOTS_PER_DAY) &&
+        isIntIn(m[3], 1, 2 ** MAX_WEEKS - 1) &&
+        typeof m[4] === 'string' &&
+        m[4].length <= 200
+    )
+  );
+}
+
 export function decodeTokenToFriendTimetable(
   tokenOrUrl: string,
   fallbackName = 'Friend'
@@ -75,7 +105,7 @@ export function decodeTokenToFriendTimetable(
     const jsonStr = strFromU8(inflateSync(bytes));
     const wire = JSON.parse(jsonStr) as WirePayloadV1;
 
-    if (!wire || wire.v !== 1 || !Array.isArray(wire.s)) {
+    if (!wire || wire.v !== 1 || !Array.isArray(wire.s) || !wire.s.every(isValidWireSlot)) {
       return { friend: null, error: 'Unsupported or corrupted ClashFree share link.' };
     }
 
@@ -103,15 +133,15 @@ export function decodeTokenToFriendTimetable(
     return {
       friend: {
         id,
-        name: wire.n || fallbackName,
+        name: (typeof wire.n === 'string' && wire.n.trim().slice(0, 60)) || fallbackName,
         visible: true,
         slots,
       },
     };
-  } catch (err) {
+  } catch {
     return {
       friend: null,
-      error: `Could not decode share link: ${err instanceof Error ? err.message : 'invalid payload'}`,
+      error: 'This share link is incomplete or damaged. Ask your friend to copy it again.',
     };
   }
 }
@@ -126,22 +156,24 @@ export function buildIcsQrUrl(
   baseUrl: string,
   timetable: GroupedTimetable,
   semesterStartMondayIso: string,
-  nickname?: string
+  nickname?: string,
+  skipHolidays = false
 ): string {
   const token = encodeTimetableToToken(timetable, nickname);
   const cleanBase = baseUrl.split('#')[0] ?? baseUrl;
-  return `${cleanBase}#plan=${token}&ics=${encodeURIComponent(semesterStartMondayIso)}`;
+  return `${cleanBase}#plan=${token}&ics=${encodeURIComponent(semesterStartMondayIso)}${skipHolidays ? '&skiphol=1' : ''}`;
 }
 
 export function parseShareHash(
   hashOrUrl: string,
   fallbackName = 'Shared Timetable'
-): { friend: FriendTimetable | null; icsStartDate: string | null; error?: string } {
+): { friend: FriendTimetable | null; icsStartDate: string | null; skipHolidays: boolean; error?: string } {
   const { friend, error } = decodeTokenToFriendTimetable(hashOrUrl, fallbackName);
   const icsMatch = hashOrUrl.match(/(?:#|\?|&)ics=(\d{4}-\d{2}-\d{2})/);
   return {
     friend,
     icsStartDate: icsMatch ? icsMatch[1]! : null,
+    skipHolidays: /[#?&]skiphol=1\b/.test(hashOrUrl),
     error,
   };
 }

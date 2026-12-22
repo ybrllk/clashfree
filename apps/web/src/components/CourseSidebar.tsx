@@ -14,6 +14,9 @@ interface CourseSidebarProps {
   onOpenStructureScanner: () => void;
 }
 
+/** A faculty-wide UnitReg catalog has hundreds of courses; drawing them all makes typing lag */
+const MAX_LISTED = 60;
+
 const SLIDER_META: Array<{ key: keyof SolverWeights; label: string }> = [
   { key: 'campusDays', label: 'Fewest Physical Days' },
   { key: 'avoidEarly', label: 'Avoid Early (< 10 AM)' },
@@ -30,7 +33,10 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
   const setWeight = usePlannerStore((s) => s.setWeight);
   const setWeights = usePlannerStore((s) => s.setWeights);
   const blockedCells = usePlannerStore((s) => s.blockedCells);
+  const setBlockedCellsBatch = usePlannerStore((s) => s.setBlockedCellsBatch);
   const pinnedSlots = usePlannerStore((s) => s.pinnedSlots);
+  const registeredSlots = usePlannerStore((s) => s.registeredSlots);
+  const hasFriends = usePlannerStore((s) => s.friends.length > 0);
   const fullSlots = usePlannerStore((s) => s.fullSlots);
   const onlineOnlyDays = usePlannerStore((s) => s.onlineOnlyDays);
   const toggleOnlineOnlyDay = usePlannerStore((s) => s.toggleOnlineOnlyDay);
@@ -42,15 +48,18 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
   const [query, setQuery] = useState('');
   const [showSliders, setShowSliders] = useState(false);
 
-  const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
-
   const filteredCatalog = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return catalog;
-    return catalog.filter(
-      (c) => c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q)
-    );
-  }, [catalog, query]);
+    if (q) {
+      const compact = q.replace(/\s+/g, ''); // "uccd 2044" finds UCCD2044
+      return catalog.filter((c) => c.code.toLowerCase().includes(compact) || c.name.toLowerCase().includes(q));
+    }
+    if (catalog.length <= 12) return catalog;
+    // In a long list, keep the student's own courses on top
+    const picked = new Set(selectedCourseCodes);
+    return [...catalog.filter((c) => picked.has(c.code)), ...catalog.filter((c) => !picked.has(c.code))];
+  }, [catalog, query, selectedCourseCodes]);
+  const listedCourses = filteredCatalog.slice(0, MAX_LISTED);
 
   const totalCredits = useMemo(
     () =>
@@ -60,9 +69,10 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
     [catalog, selectedCourseCodes]
   );
 
-  const activeConstraintCount =
+  const registeredCount = Object.keys(registeredSlots).length;
+  const removableCount =
     blockedCells.length +
-    Object.keys(pinnedSlots).length +
+    Object.keys(pinnedSlots).filter((id) => !registeredSlots[id]).length +
     fullSlots.length +
     onlineOnlyDays.length;
 
@@ -122,9 +132,9 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
 
         {/* Course List */}
         <div className="space-y-1.5 max-h-[280px] overflow-y-auto pr-0.5">
-          {filteredCatalog.map((course) => {
+          {listedCourses.map((course) => {
             const selected = selectedCourseCodes.includes(course.code);
-            const color = getCourseColor(course.code, allCodes, theme);
+            const color = getCourseColor(course.code, selectedCourseCodes, theme);
             const compSummary = course.components
               .map((g) => `${g.type}(${g.options.length})`)
               .join(' · ');
@@ -134,6 +144,8 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
                 key={course.code}
                 id={`course-toggle-${course.code}`}
                 type="button"
+                role="checkbox"
+                aria-checked={selected}
                 onClick={() => toggleCourseSelection(course.code)}
                 className="w-full text-left px-3 py-2 rounded-2xl flex items-center gap-2.5 cursor-pointer transition-all"
                 style={{
@@ -168,6 +180,11 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
               </button>
             );
           })}
+          {filteredCatalog.length > MAX_LISTED && (
+            <p className="text-xs text-center py-2" style={{ color: 'var(--text-muted)' }}>
+              {filteredCatalog.length - MAX_LISTED} more. Type a code or name to find yours.
+            </p>
+          )}
           {filteredCatalog.length === 0 && (
             <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
               No courses match &ldquo;{query}&rdquo;.
@@ -200,8 +217,10 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
             const isMatch =
               weights.campusDays === preset.weights.campusDays &&
               weights.avoidEarly === preset.weights.avoidEarly &&
+              weights.protectLunch === preset.weights.protectLunch &&
               weights.minimizeGaps === preset.weights.minimizeGaps &&
-              weights.friendSync === preset.weights.friendSync;
+              // Without friends this weight does nothing, so it must not hide which preset is active
+              (!hasFriends || weights.friendSync === preset.weights.friendSync);
             return (
               <button
                 key={preset.id}
@@ -273,11 +292,11 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
       </div>
 
       {/* Active Constraints Chips */}
-      {activeConstraintCount > 0 && (
+      {removableCount + registeredCount > 0 && (
         <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--glass-hairline)' }}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold">Active Filters</span>
-            <button
+            {removableCount > 0 && <button
               id="btn-clear-constraints"
               type="button"
               onClick={clearAllConstraints}
@@ -286,18 +305,32 @@ export function CourseSidebar({ onOpenManualBuilder, onOpenStructureScanner }: C
             >
               <RotateCcw className="w-3 h-3" />
               <span>Clear all</span>
-            </button>
+            </button>}
           </div>
           <div className="flex flex-wrap gap-1.5 text-xs">
             {blockedCells.length > 0 && (
-              <span
-                className="px-2 py-0.5 rounded-full font-medium"
+              <button
+                id="btn-clear-blocked"
+                type="button"
+                title="Unblock all hours"
+                onClick={() => setBlockedCellsBatch(blockedCells, false)}
+                className="px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 cursor-pointer"
                 style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
               >
-                {blockedCells.length} blocked half-hrs
-              </span>
+                <span>{blockedCells.length / 2} h blocked</span>
+                <X className="w-3 h-3" />
+              </button>
             )}
-            {Object.entries(pinnedSlots).map(([compId, optId]) => (
+            {Object.entries(pinnedSlots).map(([compId, optId]) => registeredSlots[compId] ? (
+              <span
+                key={compId}
+                title="Registered. Undo this in Panic Mode"
+                className="px-2 py-0.5 rounded-full font-medium"
+                style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
+              >
+                🔒 {optId.split('#')[0]}
+              </span>
+            ) : (
               <button
                 key={compId}
                 type="button"

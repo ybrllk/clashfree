@@ -3,7 +3,9 @@ import { ComparePlansView } from './components/ComparePlansView';
 import { CourseSidebar } from './components/CourseSidebar';
 import { ExportModal } from './components/ExportModal';
 import { FriendModal } from './components/FriendModal';
+import { DemoNotice } from './components/DemoNotice';
 import { ImportModal, type ImportModalTab } from './components/ImportModal';
+import { MobileTimetableJump } from './components/MobileTimetableJump';
 import { PanicModeView } from './components/PanicModeView';
 import { QrCalendarLandingModal } from './components/QrCalendarLandingModal';
 import { TimetableGrid } from './components/TimetableGrid';
@@ -34,7 +36,7 @@ export function App() {
   // Auto-dismiss toasts
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = setTimeout(clearToast, 3200);
+    const timer = setTimeout(clearToast, Math.max(3200, toastMessage.length * 70));
     return () => clearTimeout(timer);
   }, [toastMessage, clearToast]);
 
@@ -47,6 +49,8 @@ export function App() {
           onOpenExport={() => setExportOpen(true)}
         />
 
+        <DemoNotice onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })} />
+
         <main>
           {activeTab === 'planner' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -56,9 +60,10 @@ export function App() {
                   onOpenStructureScanner={() => setImportModalState({ open: true, tab: 'structure' })}
                 />
               </div>
-              <div className="lg:col-span-9 min-w-0">
-                <TimetableGrid />
+              <div id="timetable-panel" className="lg:col-span-9 min-w-0 scroll-mt-3">
+                <TimetableGrid onOpenImport={() => setImportModalState({ open: true, tab: 'demo' })} />
               </div>
+              <MobileTimetableJump targetId="timetable-panel" />
             </div>
           )}
 
@@ -84,7 +89,7 @@ export function App() {
         <div
           id="clashfree-toast"
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 glass-modal px-4 py-2 rounded-full text-xs font-semibold shadow-lg"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] glass-modal px-4 py-2 rounded-3xl text-xs font-semibold shadow-lg w-max max-w-[calc(100vw-2rem)] text-center"
         >
           {toastMessage}
         </div>

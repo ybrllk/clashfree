@@ -1,4 +1,4 @@
-import { parseTimePeriod, parseWeekNumber } from '../bitmask.js';
+import { isReadableWeekText, parseTimePeriod, parseWeekNumber } from '../bitmask.js';
 import type {
   ComponentGroup,
   ComponentType,
@@ -76,9 +76,12 @@ export function buildManualCourse(draft: ManualCourseDraft): { course: Course | 
     const s = draft.slots[i]!;
     const period = parseTimePeriod(`${s.startTime} - ${s.endTime}`);
     if (!period) {
-      return { course: null, error: `Slot #${i + 1}: end time must be after start time.` };
+      return { course: null, error: `Slot #${i + 1}: end time must be after start time, between 07:00 and 22:00.` };
     }
-    const { weekMask, weeksLabel } = parseWeekNumber(s.weeks || '1-14');
+    if (s.weeks.trim() && !isReadableWeekText(s.weeks)) {
+      return { course: null, error: `Slot #${i + 1}: couldn't read weeks "${s.weeks.trim()}". Try 1-14 or 1,3,5,7.` };
+    }
+    const { weekMask, weeksLabel } = parseWeekNumber(s.weeks);
     const componentId = `${code}:${s.type}`;
     const groupLabel = s.group.trim() || `${s.type}${i + 1}`;
     const slotNumber = s.slotNumber.trim() || String(i + 1);

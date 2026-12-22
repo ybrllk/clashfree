@@ -71,7 +71,7 @@ export function minutesToSlot(minutes: number, roundUp = false): number {
  * Parse UTAR time period such as "08:00 AM - 10:00 AM" or "14:00 - 15:30".
  */
 export function parseTimePeriod(raw: string): { startSlot: number; endSlot: number } | null {
-  const parts = raw.split(/\s*[-–—to]+\s*/i).filter(Boolean);
+  const parts = raw.split(/\s*(?:[-–—]|\bto\b)\s*/i).filter(Boolean);
   if (parts.length < 2) return null;
 
   const startMin = parseClockToMinutes(parts[0]!);
@@ -102,55 +102,54 @@ export function formatMeetingTimeRange(m: Pick<Meeting, 'startSlot' | 'endSlot'>
   return `${formatSlotTime(m.startSlot, use12Hour)}–${formatSlotTime(m.endSlot, use12Hour)}`;
 }
 
-/**
- * Parse UTAR WeekNumber strings:
- * - "1-14"
- * - "1-7"
- * - "1,3,5,7,9,11,13"
- * - "1-6,8-14"
- * - "1-14(odd)" / "2-14(even)"
- */
-export function parseWeekNumber(raw: string): { weekMask: number; weeksLabel: string } {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { weekMask: ALL_14_WEEKS_MASK, weeksLabel: 'W1-14' };
-  }
-
-  const lower = trimmed.toLowerCase();
+function readWeekMask(raw: string): number {
+  const lower = raw.trim().toLowerCase();
   const oddOnly = lower.includes('odd');
   const evenOnly = lower.includes('even');
-  const numericPart = lower.replace(/\(?(odd|even)\)?/g, '').replace(/w/gi, '').trim();
-
-  let mask = 0;
+  const numericPart = lower
+    .replace(/\bto\b/g, '-')
+    .replace(/[‐‑–—~]/g, '-')
+    .replace(/[^\d,\s-]/g, ' ')
+    // Without this, "1 - 14" would be read as weeks 1 and 14 only
+    .replace(/\s*-\s*/g, '-')
+    .trim();
   const tokens = numericPart.split(/[,\s]+/).filter(Boolean);
 
+  // A bare "Odd" / "Even" still says which half of the trimester applies
+  if (tokens.length === 0) return oddOnly ? 0x1555 : evenOnly ? 0x2aaa : 0;
+
+  let mask = 0;
   for (const token of tokens) {
-    if (token.includes('-')) {
-      const [aStr, bStr] = token.split('-');
-      const a = parseInt(aStr ?? '', 10);
-      const b = parseInt(bStr ?? '', 10);
-      if (!Number.isNaN(a) && !Number.isNaN(b) && a <= b) {
-        for (let w = Math.max(1, a); w <= Math.min(MAX_WEEKS, b); w++) {
-          if (oddOnly && w % 2 === 0) continue;
-          if (evenOnly && w % 2 === 1) continue;
-          mask |= 1 << (w - 1);
-        }
-      }
-    } else {
-      const w = parseInt(token, 10);
-      if (!Number.isNaN(w) && w >= 1 && w <= MAX_WEEKS) {
-        if (oddOnly && w % 2 === 0) continue;
-        if (evenOnly && w % 2 === 1) continue;
-        mask |= 1 << (w - 1);
-      }
+    const range = token.match(/^(\d+)(?:-(\d+))?$/);
+    if (!range) continue;
+    const from = parseInt(range[1]!, 10);
+    const to = range[2] ? parseInt(range[2], 10) : from;
+    for (let w = Math.max(1, from); w <= Math.min(MAX_WEEKS, to); w++) {
+      if (oddOnly && w % 2 === 0) continue;
+      if (evenOnly && w % 2 === 1) continue;
+      mask |= 1 << (w - 1);
     }
   }
+  return mask;
+}
 
-  if (mask === 0) {
-    mask = ALL_14_WEEKS_MASK;
-  }
+/** True when `raw` names at least one real teaching week (so the W1–14 fallback was not needed). */
+export function isReadableWeekText(raw: string): boolean {
+  return readWeekMask(raw) !== 0;
+}
 
-  return { weekMask: mask, weeksLabel: formatWeekMask(mask) };
+/**
+ * Parse UTAR WeekNumber strings:
+ * - "1-14", "1 - 14", "1–14", "W1-W14", "Week 1 to 14"
+ * - "1,3,5,7,9,11,13"
+ * - "1-6,8-14"
+ * - "1-14(odd)" / "2-14(even)" / "Odd"
+ *
+ * Empty or unreadable text falls back to W1–14 so a class is never assumed to be absent.
+ */
+export function parseWeekNumber(raw: string): { weekMask: number; weeksLabel: string } {
+  const weekMask = readWeekMask(raw) || ALL_14_WEEKS_MASK;
+  return { weekMask, weeksLabel: formatWeekMask(weekMask) };
 }
 
 export function weekMaskToList(weekMask: number): number[] {

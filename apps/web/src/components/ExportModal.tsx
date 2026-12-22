@@ -4,7 +4,7 @@ import {
   buildIcsQrUrl,
   buildShareUrl,
   generateBiddingChecklist,
-  generateIcsCalendar,
+  toWeekMonday,
 } from '@clashfree/core';
 import {
   Calendar,
@@ -14,31 +14,34 @@ import {
   Image as ImageIcon,
   Link2,
   QrCode,
-  X,
 } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
+import { copyToClipboard, downloadBlob, downloadText } from '../utils/browser';
+import { downloadScheduleIcs } from '../utils/calendarExport';
 import {
   downloadTimetablePng,
   renderTimetableToCanvas,
   type PngAspect,
 } from '../utils/pngExporter';
+import { CalendarDateOptions } from './CalendarDateOptions';
+import { ModalShell } from './ModalShell';
 
 interface ExportModalProps {
   onClose: () => void;
 }
 
 export function ExportModal({ onClose }: ExportModalProps) {
-  const catalog = usePlannerStore((s) => s.catalog);
+  const allCodes = usePlannerStore((s) => s.selectedCourseCodes);
   const timetables = usePlannerStore((s) => s.timetables);
   const selectedPlanIndex = usePlannerStore((s) => s.selectedPlanIndex);
   const trimesterLabel = usePlannerStore((s) => s.trimesterLabel);
   const semesterStartDate = usePlannerStore((s) => s.semesterStartDate);
-  const setSemesterStartDate = usePlannerStore((s) => s.setSemesterStartDate);
+  const skipHolidays = usePlannerStore((s) => s.skipHolidays);
   const theme = usePlannerStore((s) => s.theme);
   const showToast = usePlannerStore((s) => s.showToast);
 
   const activeTT = timetables[selectedPlanIndex] ?? null;
-  const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
+  const week1Monday = toWeekMonday(semesterStartDate);
 
   const [tab, setTab] = useState<'png' | 'ics' | 'qr' | 'checklist' | 'share'>('png');
   const [pngAspect, setPngAspect] = useState<PngAspect>('16:9');
@@ -59,10 +62,9 @@ export function ExportModal({ onClose }: ExportModalProps) {
 
   const qrUrl = useMemo(() => {
     if (!activeTT) return '';
-    return qrMode === 'ics'
-      ? buildIcsQrUrl(window.location.href, activeTT, semesterStartDate)
-      : buildShareUrl(window.location.href, activeTT);
-  }, [activeTT, qrMode, semesterStartDate]);
+    if (qrMode === 'friend') return buildShareUrl(window.location.href, activeTT);
+    return week1Monday ? buildIcsQrUrl(window.location.href, activeTT, week1Monday, undefined, skipHolidays) : '';
+  }, [activeTT, qrMode, week1Monday, skipHolidays]);
 
   // Live render PNG preview whenever PNG options change
   useEffect(() => {
@@ -80,7 +82,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
   // Live render QR code canvas
   useEffect(() => {
     if (tab !== 'qr' || !qrUrl || !qrCanvasRef.current) return;
-    void QRCode.toCanvas(qrCanvasRef.current, qrUrl, {
+    QRCode.toCanvas(qrCanvasRef.current, qrUrl, {
       width: 240,
       margin: 2,
       errorCorrectionLevel: 'M',
@@ -88,20 +90,24 @@ export function ExportModal({ onClose }: ExportModalProps) {
         dark: '#0f172a',
         light: '#ffffff',
       },
-    });
-  }, [tab, qrUrl]);
+    }).catch(() => showToast('This timetable is too long for a QR code. Use Copy Link instead'));
+  }, [tab, qrUrl, showToast]);
+
+  const copy = async (text: string, what: string) => {
+    const ok = await copyToClipboard(text);
+    showToast(ok ? `Copied ${what}` : "Couldn't copy. Select the text and copy it yourself");
+  };
 
   const handleDownloadIcs = () => {
     if (!activeTT) return;
-    const ics = generateIcsCalendar(activeTT, semesterStartDate, `ClashFree ${trimesterLabel}`);
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `clashfree-plan-${selectedPlanIndex + 1}.ics`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Downloaded .ics calendar with exact week recurrence');
+    downloadScheduleIcs(
+      activeTT,
+      semesterStartDate,
+      skipHolidays,
+      `ClashFree ${trimesterLabel}`,
+      `clashfree-plan-${selectedPlanIndex + 1}.ics`
+    );
+    showToast('Downloaded. Open the .ics file to add your classes');
   };
 
   const handleDownloadPng = () => {
@@ -122,42 +128,12 @@ export function ExportModal({ onClose }: ExportModalProps) {
 
   const handleDownloadChecklist = () => {
     if (!checklistText) return;
-    const blob = new Blob([checklistText], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `clashfree-bidding-checklist.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Downloaded bidding checklist (.txt)');
+    downloadText(checklistText, 'clashfree-registration-checklist.txt', 'text/plain');
+    showToast('Downloaded your registration checklist');
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(8px)' }}
-      onClick={onClose}
-    >
-      <div
-        id="export-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Export and Share Timetable"
-        className="glass-modal w-full max-w-2xl rounded-[30px] p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold tracking-tight">Export &amp; Share Timetable</h2>
-          <button
-            type="button"
-            aria-label="Close export modal"
-            onClick={onClose}
-            className="glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <ModalShell id="export-modal" label="Export and Share Timetable" title="Export &amp; Share Timetable" onClose={onClose}>
         {!activeTT ? (
           <p className="text-xs py-6 text-center" style={{ color: 'var(--text-secondary)' }}>
             No valid timetable is currently active. Adjust your courses or constraints first.
@@ -169,7 +145,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                 { id: 'png' as const, label: 'PNG Wallpaper', icon: ImageIcon },
                 { id: 'ics' as const, label: 'Calendar (.ics)', icon: Calendar },
                 { id: 'qr' as const, label: 'QR Code', icon: QrCode },
-                { id: 'checklist' as const, label: 'Bidding Checklist', icon: FileText },
+                { id: 'checklist' as const, label: 'Checklist', icon: FileText },
                 { id: 'share' as const, label: 'Share URL', icon: Link2 },
               ].map(({ id, label, icon: Icon }) => (
                 <button
@@ -261,28 +237,19 @@ export function ExportModal({ onClose }: ExportModalProps) {
             {tab === 'ics' && (
               <div className="space-y-3 text-xs">
                 <p style={{ color: 'var(--text-secondary)' }}>
-                  Exports an RFC 5545 <code className="font-mono">.ics</code> calendar file compatible with{' '}
-                  <strong>Apple Calendar</strong>, <strong>Google Calendar</strong>, and <strong>Outlook</strong>.
-                  Every class uses exact per-week <code className="font-mono">RDATE</code> timestamps so odd/even weeks and half-semester modules land on the exact right dates.
+                  Works with <strong>Google Calendar</strong>, <strong>Apple Calendar</strong> and <strong>Outlook</strong>.
+                  Odd/even weeks and half-trimester classes land on the right dates.
                 </p>
 
-                <label className="block p-3.5 rounded-2xl space-y-1.5" style={{ background: 'var(--pill-bg)' }}>
-                  <span className="font-bold">Semester Week 1 Monday Date</span>
-                  <input
-                    id="input-semester-start"
-                    type="date"
-                    value={semesterStartDate}
-                    onChange={(e) => setSemesterStartDate(e.target.value)}
-                    className="glass-input w-full sm:w-64 px-3 py-2 rounded-xl block"
-                  />
-                </label>
+                <CalendarDateOptions timetable={activeTT} />
 
                 <div className="flex justify-end">
                   <button
                     id="btn-download-ics"
                     type="button"
                     onClick={handleDownloadIcs}
-                    className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={!week1Monday}
+                    className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                     style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -308,7 +275,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      Scan to Add .ics on Phone
+                      Add to my phone
                     </button>
                     <button
                       id="qr-mode-friend"
@@ -321,33 +288,15 @@ export function ExportModal({ onClose }: ExportModalProps) {
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      Friend Overlay QR
+                      Share with a friend
                     </button>
                   </div>
 
-                  <span
-                    className="px-2.5 py-1 rounded-full font-mono text-[11px]"
-                    style={{ background: 'var(--pill-bg)', color: 'var(--text-secondary)' }}
-                  >
-                    {qrUrl.length} chars · Easy scan
-                  </span>
                 </div>
 
-                {qrMode === 'ics' && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl" style={{ background: 'var(--pill-bg)' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>
-                      Week 1 Monday for calendar dates:
-                    </span>
-                    <input
-                      type="date"
-                      value={semesterStartDate}
-                      onChange={(e) => setSemesterStartDate(e.target.value)}
-                      className="glass-input px-2.5 py-1 rounded-lg"
-                    />
-                  </div>
-                )}
+                {qrMode === 'ics' && <CalendarDateOptions timetable={activeTT} />}
 
-                <div className="flex flex-col items-center gap-2.5 py-2">
+                <div className={`flex flex-col items-center gap-2.5 py-2 ${qrUrl ? '' : 'hidden'}`}>
                   <div
                     className="p-4 rounded-3xl shadow-sm inline-flex flex-col items-center gap-2"
                     style={{ background: '#ffffff', border: '1px solid rgba(15, 23, 42, 0.08)' }}
@@ -355,8 +304,8 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     <canvas ref={qrCanvasRef} id="clashfree-qr-canvas" className="block" />
                     <span className="text-[11px] font-semibold" style={{ color: '#475569' }}>
                       {qrMode === 'ics'
-                        ? `Scan with Phone Camera → Add .ics (W1: ${semesterStartDate})`
-                        : 'Scan with Friend’s Phone → Overlay on ClashFree'}
+                        ? `Scan with your phone to add your classes (Week 1: ${week1Monday})`
+                        : 'Your friend scans this to see your classes on their timetable'}
                     </span>
                   </div>
                 </div>
@@ -366,10 +315,10 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     id="btn-copy-qr-url"
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(qrUrl).catch(() => {});
-                      showToast('Copied QR target URL!');
+                      void copy(qrUrl, 'the link');
                     }}
-                    className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={!qrUrl}
+                    className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Copy Link</span>
@@ -380,13 +329,14 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     onClick={() => {
                       const canvas = qrCanvasRef.current;
                       if (!canvas) return;
-                      const a = document.createElement('a');
-                      a.href = canvas.toDataURL('image/png');
-                      a.download = `clashfree-qr-${qrMode}-plan-${selectedPlanIndex + 1}.png`;
-                      a.click();
-                      showToast('Downloaded QR code PNG');
+                      canvas.toBlob((blob) => {
+                        if (!blob) return;
+                        downloadBlob(blob, `clashfree-qr-${qrMode}-plan-${selectedPlanIndex + 1}.png`);
+                        showToast('Downloaded the QR code');
+                      }, 'image/png');
                     }}
-                    className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    disabled={!qrUrl}
+                    className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                     style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -410,8 +360,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     id="btn-copy-checklist"
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(checklistText).catch(() => {});
-                      showToast('Copied bidding checklist to clipboard');
+                      void copy(checklistText, 'your checklist');
                     }}
                     className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
@@ -436,7 +385,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
             {tab === 'share' && (
               <div className="space-y-3 text-xs">
                 <p style={{ color: 'var(--text-secondary)' }}>
-                  Your timetable is compressed directly into the link below (no server needed). Send it on WhatsApp or Discord—when friends open it, your schedule overlays directly onto their ClashFree grid.
+                  Your whole timetable is inside this link, and nothing is uploaded. When a friend opens it, your classes appear on their timetable.
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -449,8 +398,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     id="btn-copy-export-url"
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(shareUrl).catch(() => {});
-                      showToast('Copied shareable link!');
+                      void copy(shareUrl, 'your share link');
                     }}
                     className="px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
@@ -463,7 +411,6 @@ export function ExportModal({ onClose }: ExportModalProps) {
             )}
           </>
         )}
-      </div>
-    </div>
+    </ModalShell>
   );
 }

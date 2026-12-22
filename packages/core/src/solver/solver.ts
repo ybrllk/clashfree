@@ -1,4 +1,4 @@
-import { MAX_WEEKS, timeRangeToMask } from '../bitmask.js';
+import { slotOptionsClash, timeRangeToMask } from '../bitmask.js';
 import type {
   ComponentGroup,
   Course,
@@ -10,13 +10,11 @@ import type {
   SolverConstraints,
   SolverWeights,
 } from '../types.js';
-import { DEFAULT_WEIGHTS, scoreTimetable } from './scorer.js';
+import { DEFAULT_WEIGHTS, LUNCH_START_SLOT, scoreTimetable, sharesFriendSlot } from './scorer.js';
 
 interface CompiledMask {
   day: number;
   timeBits: number;
-  weekBits: number;
-  activeWeeks: number[];
 }
 
 interface CompiledOption {
@@ -26,18 +24,10 @@ interface CompiledOption {
 }
 
 function compileOption(option: SlotOption): CompiledOption {
-  const masks: CompiledMask[] = option.meetings.map((m) => {
-    const activeWeeks: number[] = [];
-    for (let w = 0; w < MAX_WEEKS; w++) {
-      if ((m.weekMask & (1 << w)) !== 0) activeWeeks.push(w);
-    }
-    return {
-      day: m.day,
-      timeBits: timeRangeToMask(m.startSlot, m.endSlot),
-      weekBits: m.weekMask,
-      activeWeeks,
-    };
-  });
+  const masks: CompiledMask[] = option.meetings.map((m) => ({
+    day: m.day,
+    timeBits: timeRangeToMask(m.startSlot, m.endSlot),
+  }));
 
   const meetingSigs = option.meetings
     .map((m) => `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`)
@@ -106,6 +96,69 @@ export function filterComponentDomains(
   }
 
   return domains;
+}
+
+const BEAM_WIDTH = 1500;
+
+interface BranchProfile {
+  dayBits: Int32Array;
+  physicalDays: number;
+  earlyTicks: number;
+  friendHits: number;
+}
+
+interface BeamState extends BranchProfile {
+  choice: number[];
+  allowed: Int32Array;
+  value: number;
+}
+
+function popcount(v: number): number {
+  let n = v - ((v >>> 1) & 0x55555555);
+  n = (n & 0x33333333) + ((n >>> 2) & 0x33333333);
+  return (((n + (n >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+function buildBranchProfile(option: SlotOption, friends: FriendTimetable[], earlyCutoffSlot: number): BranchProfile {
+  const dayBits = new Int32Array(7);
+  let physicalDays = 0;
+  let earlyTicks = 0;
+  for (const m of option.meetings) {
+    dayBits[m.day]! |= timeRangeToMask(m.startSlot, m.endSlot);
+    if (option.mode !== 'online') physicalDays |= 1 << m.day;
+    earlyTicks += Math.max(0, Math.min(m.endSlot, earlyCutoffSlot) - m.startSlot);
+  }
+  let friendHits = 0;
+  for (const f of friends) {
+    if (f.visible && f.slots.some((fs) => sharesFriendSlot(option, fs))) friendHits++;
+  }
+  return { dayBits, physicalDays, earlyTicks, friendHits };
+}
+
+/** Cheap bit-level version of scoreTimetable() for ranking partial timetables inside the beam. */
+function partialValue(state: BeamState, add: BranchProfile, weights: SolverWeights): number {
+  let gapTicks = 0;
+  let lunchDays = 0;
+  for (let d = 0; d < 7; d++) {
+    const bits = state.dayBits[d]! | add.dayBits[d]!;
+    if (bits !== 0) {
+      const lowest = 31 - Math.clz32(bits & -bits);
+      const highest = 31 - Math.clz32(bits);
+      gapTicks += highest - lowest + 1 - popcount(bits);
+    }
+    if (d < 5) {
+      const freeLunch = ~(bits >>> LUNCH_START_SLOT) & 0b1111; // 12:00–14:00 as four half-hours
+      if ((freeLunch & (freeLunch >>> 1)) !== 0) lunchDays++;
+    }
+  }
+  const physical = Math.min(5, popcount(state.physicalDays | add.physicalDays));
+  return (
+    ((5 - physical) / 5) * weights.campusDays +
+    Math.max(0, 1 - (state.earlyTicks + add.earlyTicks) / 12) * weights.avoidEarly +
+    (lunchDays / 5) * weights.protectLunch +
+    Math.max(0, 1 - gapTicks / 16) * weights.minimizeGaps +
+    ((state.friendHits + add.friendHits) / 10) * weights.friendSync
+  );
 }
 
 /**
@@ -192,9 +245,54 @@ export function solveTimetables(
     };
   }
 
-  // Flat 16 weeks x 7 days bitmask occupancy grid (30-bit time masks)
-  const occupancy = new Int32Array(MAX_WEEKS * 7);
-  const chosen: CollapsedBranch[] = new Array(collapsedMrv.length);
+  // Clashes are pairwise, so compute each week-aware clash once and search with bitsets.
+  // compat[b] has bit x set when branch x can share a timetable with branch b.
+  const depthCount = collapsedMrv.length;
+  const flat: CollapsedBranch[] = collapsedMrv.flatMap((d) => d.branches);
+  const depthStart: number[] = [];
+  {
+    let offset = 0;
+    for (const d of collapsedMrv) {
+      depthStart.push(offset);
+      offset += d.branches.length;
+    }
+    depthStart.push(offset);
+  }
+  const words = Math.ceil(flat.length / 32);
+  const compat: Int32Array[] = flat.map(() => new Int32Array(words));
+  for (let d1 = 0; d1 < depthCount; d1++) {
+    for (let x = depthStart[d1]!; x < depthStart[d1 + 1]!; x++) {
+      for (let y = depthStart[d1 + 1]!; y < flat.length; y++) {
+        if (!slotOptionsClash(flat[x]!.representative.option, flat[y]!.representative.option)) {
+          compat[x]![y >> 5]! |= 1 << (y & 31);
+          compat[y]![x >> 5]! |= 1 << (x & 31);
+        }
+      }
+    }
+  }
+  const depthMasks: Int32Array[] = collapsedMrv.map((_, d) => {
+    const mask = new Int32Array(words);
+    for (let x = depthStart[d]!; x < depthStart[d + 1]!; x++) mask[x >> 5]! |= 1 << (x & 31);
+    return mask;
+  });
+
+  /** Forward check: does every component after `depth` still have at least one usable slot? */
+  function remainingFeasible(allowed: Int32Array, depth: number): boolean {
+    for (let d = depth + 1; d < depthCount; d++) {
+      const mask = depthMasks[d]!;
+      let any = false;
+      for (let w = 0; w < words; w++) {
+        if ((allowed[w]! & mask[w]!) !== 0) {
+          any = true;
+          break;
+        }
+      }
+      if (!any) return false;
+    }
+    return true;
+  }
+
+  const chosen: number[] = new Array<number>(depthCount).fill(0);
 
   let nodesVisited = 0;
   let rawCombinations = 0;
@@ -204,38 +302,6 @@ export function solveTimetables(
   // Bounded Top-K collection (sorted descending by score when full or at end)
   const results: GroupedTimetable[] = [];
   let minScoreInTopK = -Infinity;
-
-  function canPlace(opt: CompiledOption): boolean {
-    for (let i = 0; i < opt.masks.length; i++) {
-      const m = opt.masks[i]!;
-      const tb = m.timeBits;
-      const day = m.day;
-      const weeks = m.activeWeeks;
-      for (let j = 0; j < weeks.length; j++) {
-        if ((occupancy[weeks[j]! * 7 + day]! & tb) !== 0) {
-          return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  function applyPlace(opt: CompiledOption, add: boolean): void {
-    for (let i = 0; i < opt.masks.length; i++) {
-      const m = opt.masks[i]!;
-      const tb = m.timeBits;
-      const day = m.day;
-      const weeks = m.activeWeeks;
-      for (let j = 0; j < weeks.length; j++) {
-        const idx = weeks[j]! * 7 + day;
-        if (add) {
-          occupancy[idx] = occupancy[idx]! | tb;
-        } else {
-          occupancy[idx] = occupancy[idx]! & ~tb;
-        }
-      }
-    }
-  }
 
   function insertTopK(candidate: GroupedTimetable): void {
     if (results.length < topK) {
@@ -261,63 +327,106 @@ export function solveTimetables(
     minScoreInTopK = results[results.length - 1]!.score.total;
   }
 
+  /** Scores one complete choice (flat branch index per depth) and offers it to the Top-K list. */
+  function submit(choice: readonly number[]): number {
+    let comboCount = 1;
+    const slots: SlotOption[] = [];
+    for (let i = 0; i < choice.length; i++) {
+      const br = flat[choice[i]!]!;
+      comboCount *= br.equivalents.length;
+      slots.push(br.representative.option);
+    }
+    const score = scoreTimetable(slots, weights, friends, earlyCutoffSlot);
+    if (results.length >= topK && score.total <= minScoreInTopK) return comboCount;
+
+    const equivalentGroups: Record<string, SlotOption[]> = {};
+    const tokens: string[] = [];
+    for (let i = 0; i < choice.length; i++) {
+      const br = flat[choice[i]!]!;
+      equivalentGroups[br.representative.option.componentId] = br.equivalents;
+      tokens.push(br.representative.shapeToken);
+    }
+    const shapeKey = tokens.sort().join('|');
+    // Only the guided pass can revisit a plan the exhaustive pass already found
+    if (truncated && results.some((r) => r.shapeKey === shapeKey)) return comboCount;
+    slots.sort((a, b) => a.componentId.localeCompare(b.componentId));
+    insertTopK({ shapeKey, slots, equivalentGroups, comboCount, score });
+    return comboCount;
+  }
+
+  // Pass 1: exhaustive search. Finishes for typical course loads.
+  const allowedStack: Int32Array[] = Array.from({ length: depthCount + 1 }, () => new Int32Array(words));
+  allowedStack[0]!.fill(-1);
+
   function backtrack(depth: number): void {
-    if (truncated) return;
-
-    if (depth === collapsedMrv.length) {
+    if (depth === depthCount) {
       uniqueShapes++;
-      let comboCount = 1;
-      const slots: SlotOption[] = [];
-      const equivalentGroups: Record<string, SlotOption[]> = {};
-      const tokens: string[] = [];
-
-      for (let i = 0; i < chosen.length; i++) {
-        const br = chosen[i]!;
-        comboCount *= br.equivalents.length;
-        slots.push(br.representative.option);
-        equivalentGroups[br.representative.option.componentId] = br.equivalents;
-        tokens.push(br.representative.shapeToken);
-      }
-
-      rawCombinations += comboCount;
-      const score = scoreTimetable(slots, weights, friends, earlyCutoffSlot);
-
-      // Fast reject before allocating sorted key if Top-K is full and score is too low
-      if (results.length >= topK && score.total <= minScoreInTopK) {
-        return;
-      }
-
-      slots.sort((a, b) => a.componentId.localeCompare(b.componentId));
-      tokens.sort();
-      insertTopK({
-        shapeKey: tokens.join('|'),
-        slots,
-        equivalentGroups,
-        comboCount,
-        score,
-      });
+      rawCombinations += submit(chosen);
       return;
     }
-
-    const branches = collapsedMrv[depth]!.branches;
-    for (let i = 0; i < branches.length; i++) {
-      nodesVisited++;
-      if (nodesVisited > maxNodes) {
+    const allowed = allowedStack[depth]!;
+    const next = allowedStack[depth + 1]!;
+    for (let x = depthStart[depth]!; x < depthStart[depth + 1]!; x++) {
+      if (++nodesVisited > maxNodes) {
         truncated = true;
         return;
       }
-      const br = branches[i]!;
-      if (canPlace(br.representative)) {
-        applyPlace(br.representative, true);
-        chosen[depth] = br;
-        backtrack(depth + 1);
-        applyPlace(br.representative, false);
-        if (truncated) return;
-      }
+      if ((allowed[x >> 5]! & (1 << (x & 31))) === 0) continue;
+      const c = compat[x]!;
+      for (let w = 0; w < words; w++) next[w] = allowed[w]! & c[w]!;
+      if (!remainingFeasible(next, depth)) continue;
+      chosen[depth] = x;
+      backtrack(depth + 1);
+      if (truncated) return;
     }
   }
 
   backtrack(0);
+
+  // Pass 2: too many combinations to try them all. Pass 1 only saw one corner of the search space,
+  // so run a beam search that grows the most promising partial timetables from every corner.
+  if (truncated && !(constraints.probeOnly && results.length > 0)) {
+    const profile = flat.map((br) => buildBranchProfile(br.representative.option, friends, earlyCutoffSlot));
+    let beam: BeamState[] = [
+      { choice: [], allowed: new Int32Array(words).fill(-1), dayBits: new Int32Array(7), physicalDays: 0, earlyTicks: 0, friendHits: 0, value: 0 },
+    ];
+    for (let depth = 0; depth < depthCount && beam.length > 0; depth++) {
+      const candidates: Array<{ parent: BeamState; x: number; value: number }> = [];
+      for (const parent of beam) {
+        for (let x = depthStart[depth]!; x < depthStart[depth + 1]!; x++) {
+          if ((parent.allowed[x >> 5]! & (1 << (x & 31))) === 0) continue;
+          candidates.push({ parent, x, value: partialValue(parent, profile[x]!, weights) });
+        }
+      }
+      candidates.sort((a, b) => b.value - a.value);
+      const nextBeam: BeamState[] = [];
+      for (const { parent, x, value } of candidates) {
+        if (nextBeam.length >= BEAM_WIDTH) break;
+        const c = compat[x]!;
+        const allowed = new Int32Array(words);
+        for (let w = 0; w < words; w++) allowed[w] = parent.allowed[w]! & c[w]!;
+        if (!remainingFeasible(allowed, depth)) continue;
+        const p = profile[x]!;
+        const dayBits = parent.dayBits.slice();
+        for (let d = 0; d < 7; d++) dayBits[d]! |= p.dayBits[d]!;
+        nextBeam.push({
+          choice: [...parent.choice, x],
+          allowed,
+          dayBits,
+          physicalDays: parent.physicalDays | p.physicalDays,
+          earlyTicks: parent.earlyTicks + p.earlyTicks,
+          friendHits: parent.friendHits + p.friendHits,
+          value,
+        });
+      }
+      beam = nextBeam;
+    }
+    for (const state of beam) {
+      if (state.choice.length === depthCount) submit(state.choice);
+    }
+    uniqueShapes = Math.max(uniqueShapes, results.length);
+    rawCombinations = Math.max(rawCombinations, uniqueShapes);
+  }
 
   results.sort((a, b) => b.score.total - a.score.total);
 

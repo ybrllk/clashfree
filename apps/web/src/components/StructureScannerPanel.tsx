@@ -19,6 +19,9 @@ interface StructureScannerPanelProps {
   onComplete: () => void;
 }
 
+/** More offered courses than this can't be one trimester's load, so the scan covers a whole programme */
+const MAX_TRIMESTER_LOAD = 8;
+
 export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps) {
   const catalog = usePlannerStore((s) => s.catalog);
   const selectedCourseCodes = usePlannerStore((s) => s.selectedCourseCodes);
@@ -43,7 +46,8 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
       setSourceNote(note);
       setExtraction(res);
       setActiveSemester('ALL');
-      setCheckedCodes(res.matches.filter((m) => m.offeredInCatalog).map((m) => m.code));
+      const offered = res.matches.filter((m) => m.offeredInCatalog).map((m) => m.code);
+      setCheckedCodes(offered.length > MAX_TRIMESTER_LOAD ? [] : offered);
       if (res.matches.length === 0) {
         setError('No UTAR course codes (e.g. UCCD2044, MPU3123) detected. Try a clearer screenshot or paste the text directly.');
       } else {
@@ -110,6 +114,12 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
     return () => window.removeEventListener('paste', onPaste);
   }, [processFile]);
 
+  const needsTrimesterPick =
+    extraction !== null &&
+    activeSemester === 'ALL' &&
+    checkedCodes.length === 0 &&
+    extraction.matches.filter((m) => m.offeredInCatalog).length > MAX_TRIMESTER_LOAD;
+
   const visibleMatches = useMemo(() => {
     if (!extraction) return [];
     if (activeSemester === 'ALL') return extraction.matches;
@@ -123,7 +133,9 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
       sem === 'ALL'
         ? extraction.matches
         : extraction.matches.filter((m) => m.semesterHint === sem);
-    setCheckedCodes(targets.filter((m) => m.offeredInCatalog).map((m) => m.code));
+    // "All" of a whole programme is never what a student registers for, so leave that unticked
+    const offered = targets.filter((m) => m.offeredInCatalog).map((m) => m.code);
+    setCheckedCodes(sem === 'ALL' && offered.length > MAX_TRIMESTER_LOAD ? [] : offered);
   };
 
   const toggleCode = (code: string) => {
@@ -155,7 +167,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
         onDrop={(e) => {
           e.preventDefault();
           const f = e.dataTransfer.files?.[0];
-          if (f) void processFile(f, f.name);
+          if (f && !busy) void processFile(f, f.name);
         }}
         className="flex flex-col items-center justify-center gap-1.5 p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-colors hover:bg-[var(--pill-bg)]"
         style={{ borderColor: 'var(--glass-hairline)' }}
@@ -169,7 +181,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
           Drop PDF or Screenshot, Click to Browse, or Press Ctrl + V
         </span>
         <span style={{ color: 'var(--text-muted)' }}>
-          Supports .pdf (instant 100% text), .png, .jpg, .webp + automatic OCR code repair
+          PDF, PNG, JPG or WebP. Screenshots need internet the first time, to fetch the text reader.
         </span>
         <input
           id="input-structure-file"
@@ -178,7 +190,8 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) void processFile(f, f.name);
+            e.target.value = ''; // lets the same file be picked again
+            if (f && !busy) void processFile(f, f.name);
           }}
         />
       </label>
@@ -283,6 +296,15 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
               </div>
             )}
           </div>
+
+          {needsTrimesterPick && (
+            <p id="structure-pick-trimester" className="font-semibold" style={{ color: 'var(--accent)' }}>
+              This covers your whole programme.{' '}
+              {extraction.semesterGroups.length > 0
+                ? 'Tap your current trimester above, or tick courses below.'
+                : "Tick only the courses you're taking this trimester."}
+            </p>
+          )}
 
           <div className="space-y-1.5 max-h-[210px] overflow-y-auto pr-1">
             {visibleMatches.map((m) => {

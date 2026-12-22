@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { DAY_NAMES, formatMeetingTimeRange, type GroupedTimetable } from '@clashfree/core';
+import { DAY_NAMES, formatMeetingTimeRange, layoutLanes, type GroupedTimetable } from '@clashfree/core';
 import { Bookmark, CheckCircle2, Trash2 } from 'lucide-react';
 import { usePlannerStore, type PlanSlotKey } from '../store/usePlannerStore';
 import { getCourseColor } from '../styles/colors';
@@ -13,9 +13,12 @@ function MiniTimetablePreview({
   allCodes: string[];
   theme: 'light' | 'dark';
 }) {
-  const startSlot = 2; // 08:00
-  const endSlot = 22; // 18:00
+  const meetings = timetable.slots.flatMap((s) => s.meetings);
+  const startSlot = Math.min(2, ...meetings.map((m) => m.startSlot)); // 08:00 or earlier
+  const endSlot = Math.max(22, ...meetings.map((m) => m.endSlot)); // 18:00 or later
   const span = endSlot - startSlot;
+  const numDays = Math.max(5, ...meetings.map((m) => m.day + 1));
+  const columns = { gridTemplateColumns: `repeat(${numDays}, minmax(0, 1fr))` };
 
   return (
     <div
@@ -23,15 +26,15 @@ function MiniTimetablePreview({
       style={{ borderColor: 'var(--glass-hairline)', background: 'var(--glass-bg-subtle)' }}
     >
       <div
-        className="grid grid-cols-5 text-[11px] font-bold text-center border-b py-1"
-        style={{ borderColor: 'var(--glass-hairline)', color: 'var(--text-secondary)' }}
+        className="grid text-[11px] font-bold text-center border-b py-1"
+        style={{ ...columns, borderColor: 'var(--glass-hairline)', color: 'var(--text-secondary)' }}
       >
-        {DAY_NAMES.slice(0, 5).map((d) => (
+        {DAY_NAMES.slice(0, numDays).map((d) => (
           <div key={d}>{d}</div>
         ))}
       </div>
-      <div className="grid grid-cols-5 relative h-[190px]">
-        {[0, 1, 2, 3, 4].map((day) => {
+      <div className="grid relative h-[190px]" style={columns}>
+        {Array.from({ length: numDays }, (_, day) => {
           const items = timetable.slots.flatMap((s) =>
             s.meetings
               .filter((m) => m.day === day)
@@ -43,14 +46,7 @@ function MiniTimetablePreview({
               className="relative border-l first:border-l-0"
               style={{ borderColor: 'var(--glass-hairline)' }}
             >
-              {items.map((it, idx) => {
-                const overlapping = items.filter(
-                  (other) =>
-                    other.meeting.startSlot < it.meeting.endSlot &&
-                    other.meeting.endSlot > it.meeting.startSlot
-                );
-                const laneCount = overlapping.length;
-                const laneIdx = overlapping.indexOf(it);
+              {layoutLanes(items, (it) => it.meeting).map(({ item: it, laneIdx, laneCount }, idx) => {
                 const widthPct = 100 / laneCount;
                 const leftPct = laneIdx * widthPct;
 
@@ -89,26 +85,38 @@ function MiniTimetablePreview({
 }
 
 export function ComparePlansView() {
-  const catalog = usePlannerStore((s) => s.catalog);
+  const selectedCourseCodes = usePlannerStore((s) => s.selectedCourseCodes);
   const savedPlans = usePlannerStore((s) => s.savedPlans);
   const timetables = usePlannerStore((s) => s.timetables);
   const selectedPlanIndex = usePlannerStore((s) => s.selectedPlanIndex);
   const savePlanBookmark = usePlannerStore((s) => s.savePlanBookmark);
   const removePlanBookmark = usePlannerStore((s) => s.removePlanBookmark);
-  const pinSlot = usePlannerStore((s) => s.pinSlot);
+  const loadPlan = usePlannerStore((s) => s.loadPlan);
   const setActiveTab = usePlannerStore((s) => s.setActiveTab);
   const theme = usePlannerStore((s) => s.theme);
   const showToast = usePlannerStore((s) => s.showToast);
 
-  const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
+  // Same color per course as in the Planner, plus colors for courses only a saved plan has
+  const allCodes = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...selectedCourseCodes,
+          ...Object.values(savedPlans).flatMap((p) => p.timetable.slots.map((s) => s.courseCode)),
+        ])
+      ),
+    [selectedCourseCodes, savedPlans]
+  );
   const currentTT = timetables[selectedPlanIndex] ?? null;
 
   const activateBookmark = (tt: GroupedTimetable, label: string) => {
-    for (const slot of tt.slots) {
-      pinSlot(slot.componentId, slot.id);
+    const missing = loadPlan(tt);
+    if (missing.length > 0) {
+      showToast(`${label} can't be used: ${missing.join(', ')} no longer offered`);
+      return;
     }
     setActiveTab('panic');
-    showToast(`Loaded ${label} into Panic Mode (all slots pinned)`);
+    showToast(`${label} is ready. Register its classes one by one`);
   };
 
   return (
@@ -194,7 +202,7 @@ export function ComparePlansView() {
                     </span>
                   </div>
                   <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    Saved at {saved.savedAt} · {timetable.comboCount} backup combo(s)
+                    Saved {saved.savedAt}
                   </div>
                 </div>
                 <button

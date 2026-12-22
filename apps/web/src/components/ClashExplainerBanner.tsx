@@ -22,7 +22,7 @@ export function ClashExplainerBanner() {
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--danger)' }} />
           <span className="text-sm font-bold" style={{ color: 'var(--danger)' }}>
-            0 Clash-Free Timetables Found
+            No clash-free timetable fits
           </span>
         </div>
         <button
@@ -32,7 +32,7 @@ export function ClashExplainerBanner() {
           className="glass-pill px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
-          <span>Reset all constraints</span>
+          <span>Clear all filters</span>
         </button>
       </div>
 
@@ -50,7 +50,7 @@ export function ClashExplainerBanner() {
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
             <Wand2 className="w-3.5 h-3.5" />
-            <span>Minimal 1-Click Fixes to Recover Valid Timetables:</span>
+            <span>Tap one fix to get timetables back:</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {explanation.suggestions.map((sug) => (
@@ -66,14 +66,15 @@ export function ClashExplainerBanner() {
                 style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
                 title={sug.detail}
               >
-                {sug.label} (+{sug.recoveredShapes} plans)
+                {sug.label} ({sug.recoveredShapes.toLocaleString()}
+                {sug.recoveredIsLowerBound ? '+' : ''} {sug.recoveredShapes === 1 ? 'plan' : 'plans'})
               </button>
             ))}
           </div>
         </div>
       ) : (
         <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-          Multiple constraints conflict simultaneously. Try clearing blocked time cells or restoring full slots.
+          No single change is enough. Clear all filters, or untick a course.
         </p>
       )}
     </div>

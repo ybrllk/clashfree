@@ -3,7 +3,9 @@ import type { ExtensionSyncPayload } from '@clashfree/core';
 export const UNITREG_LOGIN_URL = 'https://unitreg.utar.edu.my/portal/courseRegStu/login.jsp';
 export const UNITREG_SCHEDULE_PATH = '/portal/courseRegStu/schedule/masterSchedule.jsp';
 export const UNITREG_LOGOUT_PATH = '/portal/courseRegStu/logout.jsp';
-export const DEFAULT_CLASHFREE_URL = 'https://ybrllk.github.io/clashfree/';
+export const DEFAULT_CLASHFREE_URL = 'https://clashfree.barryhuong.com/';
+/** Earlier addresses that now redirect to DEFAULT_CLASHFREE_URL */
+export const RETIRED_CLASHFREE_URLS = ['https://ybrllk.github.io/clashfree'];
 
 export const MAX_UNITREG_PAGES = 25;
 
@@ -12,6 +14,7 @@ export interface ActiveSyncSession {
   autoStep?: boolean;
   startedAt: number;
   currentPage: number;
+  /** One entry per captured page ('' = not captured yet) */
   pagesHtml: string[];
   targetUrl: string;
 }
