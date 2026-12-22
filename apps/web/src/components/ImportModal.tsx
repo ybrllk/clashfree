@@ -8,8 +8,9 @@ import {
   type DayIndex,
   type ManualSlotDraft,
 } from '@clashfree/core';
-import { CheckCircle2, FileCode2, Plus, Puzzle, RotateCcw, ScanText, Trash2, Upload, X } from 'lucide-react';
+import { CheckCircle2, FileCode2, Plus, Puzzle, RotateCcw, ScanText, Trash2, Upload } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
+import { ModalShell } from './ModalShell';
 import { StructureScannerPanel } from './StructureScannerPanel';
 
 export type ImportModalTab = 'demo' | 'structure' | 'html' | 'manual';
@@ -39,6 +40,8 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const lastExtensionSyncAt = usePlannerStore((s) => s.lastExtensionSyncAt);
   const extensionDetected = usePlannerStore((s) => s.extensionDetected);
   const showToast = usePlannerStore((s) => s.showToast);
+  const hasOwnCourses = usePlannerStore((s) => s.catalog.some((c) => c.source !== 'demo'));
+  const [confirmDemo, setConfirmDemo] = useState(false);
 
   const [tab, setTab] = useState<ImportModalTab>(initialTab);
 
@@ -46,6 +49,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   const [htmlInput, setHtmlInput] = useState('');
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [htmlFeedback, setHtmlFeedback] = useState<string | null>(null);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
 
   // Manual builder state
   const [code, setCode] = useState('');
@@ -58,20 +62,28 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
     const res = parseUtarHtmlPages(pages);
     if (res.courses.length === 0) {
       setHtmlFeedback(
-        'No UTAR courses detected. Make sure you copied/saved the UnitReg masterSchedule.jsp or FGO course list HTML.'
+        'No UTAR courses found in this file. Save the UnitReg "Course Timetable Preview" page (Ctrl + S) and upload that file.'
       );
       return;
     }
+    setHtmlFeedback(null);
     importCourses(res.courses, replaceExisting, true);
     setTrimesterLabel(`Imported (${res.courses.length} courses)`);
-    showToast(`Imported ${res.courses.length} courses (${res.rawRowCount} meetings)`);
-    onClose();
+    const nothingPicked = usePlannerStore.getState().selectedCourseCodes.length === 0;
+    showToast(
+      `Imported ${res.courses.length} courses${nothingPicked ? ". Now tick the ones you're taking" : ''}`
+    );
+    if (res.warnings.length > 0) setImportWarnings(res.warnings);
+    else onClose();
   };
 
   const handleFileUpload = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const contents = await Promise.all(Array.from(files).map((f) => f.text()));
-    handleParseHtml(contents);
+    try {
+      handleParseHtml(await Promise.all(Array.from(files).map((f) => f.text())));
+    } catch {
+      setHtmlFeedback("Couldn't read that file. Save the page again and retry.");
+    }
   };
 
   const handleCreateManual = () => {
@@ -90,31 +102,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(8px)' }}
-      onClick={onClose}
-    >
-      <div
-        id="import-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Import and Manage Courses"
-        className="glass-modal w-full max-w-2xl rounded-[30px] p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold tracking-tight">Import &amp; Manage Courses</h2>
-          <button
-            type="button"
-            aria-label="Close import modal"
-            onClick={onClose}
-            className="glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <ModalShell id="import-modal" label="Import and Manage Courses" title="Import &amp; Manage Courses" onClose={onClose}>
         {/* Segmented Modal Tabs */}
         <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1 flex-wrap">
           {[
@@ -166,7 +154,13 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                 accept=".html,.htm,.txt"
                 multiple
                 className="hidden"
-                onChange={(e) => handleFileUpload(e.target.files)}
+                onChange={(e) => {
+                  const input = e.currentTarget;
+                  // Clearing the value lets the same file be picked again after a failed try
+                  void handleFileUpload(input.files).finally(() => {
+                    input.value = '';
+                  });
+                }}
               />
             </label>
 
@@ -178,6 +172,26 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
               placeholder='Or paste HTML containing <div id="overviewSector">...</div> or FGO table rows here...'
               className="glass-input w-full rounded-2xl p-3 font-mono text-xs"
             />
+
+            {importWarnings.length > 0 && (
+              <div
+                id="import-warnings"
+                className="p-3 rounded-2xl space-y-1.5"
+                style={{ background: 'var(--warning-bg)', color: 'var(--text-primary)' }}
+              >
+                <div className="font-bold" style={{ color: 'var(--warning)' }}>
+                  Imported, but check {importWarnings.length === 1 ? 'this' : `these ${importWarnings.length}`} on UnitReg:
+                </div>
+                <ul className="list-disc pl-4 max-h-32 overflow-y-auto">
+                  {importWarnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+                <button type="button" onClick={onClose} className="glass-pill px-3 py-1 rounded-full font-semibold cursor-pointer">
+                  Done
+                </button>
+              </div>
+            )}
 
             {htmlFeedback && (
               <div className="p-3 rounded-2xl font-medium" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>
@@ -353,6 +367,16 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                         </button>
                       )}
                     </div>
+                    <label className="col-span-2 sm:col-span-1 space-y-1">
+                      <span style={{ color: 'var(--text-muted)' }}>Slot no.</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={s.slotNumber}
+                        onChange={(e) => updateSlot(idx, 'slotNumber', e.target.value)}
+                        className="glass-input w-full px-2 py-1.5 rounded-lg"
+                      />
+                    </label>
                     <label className="col-span-1 sm:col-span-3 space-y-1">
                       <span style={{ color: 'var(--text-muted)' }}>Weeks (e.g. 1-14 or 1,3,5,7,9,11,13)</span>
                       <input
@@ -362,7 +386,7 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                         className="glass-input w-full px-2 py-1.5 rounded-lg"
                       />
                     </label>
-                    <label className="col-span-1 sm:col-span-3 space-y-1">
+                    <label className="col-span-1 sm:col-span-2 space-y-1">
                       <span style={{ color: 'var(--text-muted)' }}>Room / Venue</span>
                       <input
                         type="text"
@@ -417,8 +441,8 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
 
               <p style={{ color: 'var(--text-secondary)' }}>
                 Log in directly on UTAR&apos;s official <code className="font-mono">unitreg.utar.edu.my</code> site
-                (ClashFree never sees your password). The extension automatically collects every page of{' '}
-                <code className="font-mono">masterSchedule.jsp</code>, verifies all offered courses, and syncs them back here.
+                (ClashFree never sees your password). The extension opens the <strong>Course Timetable Preview</strong> and captures each page you view, then
+                sends the offered courses here with one click.
               </p>
 
               {extensionDetected ? (
@@ -464,6 +488,10 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                       Click <strong>Load unpacked</strong>, pick the unzipped folder, then refresh this page!
                     </li>
                   </ol>
+                  <p style={{ color: 'var(--text-secondary)' }}>
+                    <strong>Already installed it?</strong> Versions before 0.2.0 don&apos;t work on this address. Remove the old one
+                    and load this one instead. On a phone, use <strong>UTAR HTML</strong> or <strong>Manual Builder</strong>.
+                  </p>
                   <a
                     href="./clashfree-extension.zip"
                     download="clashfree-extension.zip"
@@ -488,6 +516,10 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                 id="btn-reset-demo"
                 type="button"
                 onClick={() => {
+                  if (hasOwnCourses && !confirmDemo) {
+                    setConfirmDemo(true);
+                    return;
+                  }
                   resetToDemoCatalog();
                   showToast('Restored UTAR 7-course demo catalog');
                   onClose();
@@ -495,12 +527,11 @@ export function ImportModal({ initialTab = 'html', onClose }: ImportModalProps) 
                 className="glass-pill px-4 py-2 rounded-full font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reload Demo</span>
+                <span>{confirmDemo ? 'Erase my courses and load demo?' : 'Reload Demo'}</span>
               </button>
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </ModalShell>
   );
 }

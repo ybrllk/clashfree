@@ -1,6 +1,7 @@
-import { generateIcsCalendar } from '@clashfree/core';
-import { Calendar, Download, Users, X } from 'lucide-react';
+import { Calendar, Download, Users } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
+import { downloadScheduleIcs } from '../utils/calendarExport';
+import { ModalShell } from './ModalShell';
 
 export function QrCalendarLandingModal() {
   const pending = usePlannerStore((s) => s.pendingQrCalendar);
@@ -10,59 +11,42 @@ export function QrCalendarLandingModal() {
 
   if (!pending) return null;
 
-  const { friend, startDate } = pending;
+  const { friend, startDate, skipHolidays } = pending;
+  const close = () => setPendingQrCalendar(null);
 
   const triggerDownload = () => {
-    const ics = generateIcsCalendar(friend, startDate, `ClashFree · ${friend.name}`);
-    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'clashfree-timetable.ics';
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Downloading .ics — tap Open to add events to your Calendar!');
+    try {
+      downloadScheduleIcs(friend, startDate, skipHolidays, `ClashFree · ${friend.name}`, 'clashfree-timetable.ics');
+      showToast('Downloading. Open the file to add your classes to your calendar');
+    } catch {
+      showToast('This QR code has an invalid start date. Ask for a new one');
+    }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.38)', backdropFilter: 'blur(10px)' }}
-      onClick={() => setPendingQrCalendar(null)}
-    >
-      <div
-        id="qr-calendar-landing-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Scan-to-Calendar Import"
-        className="glass-modal w-full max-w-md rounded-[30px] p-5 space-y-4 text-xs"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div
-              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
-            >
-              <Calendar className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold tracking-tight">Add Timetable to Calendar</h2>
-              <div style={{ color: 'var(--text-secondary)' }}>
-                {friend.slots.length} classes · Week 1 starts {startDate}
-              </div>
+    <ModalShell
+      id="qr-calendar-landing-modal"
+      label="Scan-to-Calendar Import"
+      widthClass="max-w-md text-xs"
+      onClose={close}
+      title={
+        <div className="flex items-center gap-2">
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+          >
+            <Calendar className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-sm font-bold tracking-tight">Add Timetable to Calendar</h2>
+            <div style={{ color: 'var(--text-secondary)' }}>
+              {friend.slots.length} classes · Week 1 starts {startDate}
+              {skipHolidays && ' · public holidays skipped'}
             </div>
           </div>
-          <button
-            type="button"
-            aria-label="Close calendar import"
-            onClick={() => setPendingQrCalendar(null)}
-            className="glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
-
+      }
+    >
         <p style={{ color: 'var(--text-secondary)' }}>
           Tap below to download the <code className="font-mono">.ics</code> file and import all classes (with exact odd/even weeks) straight into <strong>Apple Calendar</strong>, <strong>Google Calendar</strong>, or <strong>Outlook</strong>.
         </p>
@@ -84,7 +68,7 @@ export function QrCalendarLandingModal() {
             type="button"
             onClick={() => {
               addFriend(friend);
-              setPendingQrCalendar(null);
+              close();
               showToast(`Added ${friend.name}'s schedule to Friend Overlay`);
             }}
             className="glass-pill w-full py-2 rounded-full font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
@@ -93,7 +77,6 @@ export function QrCalendarLandingModal() {
             <span>Overlay on My ClashFree Grid Instead</span>
           </button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }

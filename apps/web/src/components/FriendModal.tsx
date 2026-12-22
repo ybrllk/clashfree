@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { buildShareUrl, decodeTokenToFriendTimetable } from '@clashfree/core';
-import { Copy, Eye, EyeOff, Plus, Trash2, Users, X } from 'lucide-react';
+import { Copy, Eye, EyeOff, Plus, Trash2, Users } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
+import { copyToClipboard } from '../utils/browser';
+import { ModalShell } from './ModalShell';
 
 interface FriendModalProps {
   onClose: () => void;
@@ -29,10 +31,10 @@ export function FriendModal({ onClose }: FriendModalProps) {
     ? buildShareUrl(window.location.href, activeTT, myNickname)
     : '';
 
-  const handleCopyMyLink = () => {
+  const handleCopyMyLink = async () => {
     if (!myShareUrl) return;
-    navigator.clipboard?.writeText(myShareUrl).catch(() => {});
-    showToast('Copied your compressed ClashFree share link!');
+    const ok = await copyToClipboard(myShareUrl);
+    showToast(ok ? 'Copied your share link' : "Couldn't copy. Select the link and copy it yourself");
   };
 
   const handleAddFriend = () => {
@@ -55,37 +57,21 @@ export function FriendModal({ onClose }: FriendModalProps) {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(8px)' }}
-      onClick={onClose}
-    >
-      <div
-        id="friend-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Plan With Friends"
-        className="glass-modal w-full max-w-xl rounded-[30px] p-5 space-y-4 max-h-[90vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <h2 className="text-base font-bold tracking-tight">Plan With Friends</h2>
-          </div>
-          <button
-            type="button"
-            aria-label="Close friends modal"
-            onClick={onClose}
-            className="glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <ModalShell
+      id="friend-modal"
+      label="Plan With Friends"
+      widthClass="max-w-xl"
+      onClose={onClose}
+      title={
+        <div className="flex items-center gap-2">
+          <Users className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <h2 className="text-base font-bold tracking-tight">Plan With Friends</h2>
         </div>
-
+      }
+    >
         {/* Share Your Current Timetable */}
         <div className="p-3.5 rounded-2xl space-y-2.5 text-xs" style={{ background: 'var(--pill-bg)' }}>
-          <div className="font-bold">1. Share Your Active Timetable (Zero-Backend URL)</div>
+          <div className="font-bold">1. Share My Timetable</div>
           <div className="flex flex-wrap gap-2">
             <input
               id="input-my-nickname"
@@ -105,7 +91,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               id="btn-copy-share-url"
               type="button"
               disabled={!myShareUrl}
-              onClick={handleCopyMyLink}
+              onClick={() => void handleCopyMyLink()}
               className="px-3.5 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-40"
               style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
             >
@@ -132,7 +118,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               type="text"
               value={friendLink}
               onChange={(e) => setFriendLink(e.target.value)}
-              placeholder="Paste friend's #plan=... URL"
+              placeholder="Paste your friend's ClashFree link"
               className="glass-input sm:col-span-2 px-3 py-2 rounded-xl font-mono text-[11px]"
             />
           </div>
@@ -161,7 +147,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
           <div className="space-y-3 text-xs">
             <label className="block p-3.5 rounded-2xl space-y-1.5" style={{ background: 'var(--pill-bg)' }}>
               <div className="flex items-center justify-between">
-                <span className="font-bold">Solver Friend Sync Weight (Shared Slots &amp; Lunch)</span>
+                <span className="font-bold">How much to match friends&apos; classes</span>
                 <span className="font-mono font-bold tabular-nums">{weights.friendSync}</span>
               </div>
               <input
@@ -210,7 +196,6 @@ export function FriendModal({ onClose }: FriendModalProps) {
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </ModalShell>
   );
 }

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DAY_NAMES,
+  SLOTS_PER_DAY,
   formatMeetingTimeRange,
   formatSlotTime,
+  layoutLanes,
+  slotOptionsClash,
   type DayIndex,
   type Meeting,
   type SlotOption,
@@ -21,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlannerStore, type PlanSlotKey } from '../store/usePlannerStore';
-import { getCourseColor } from '../styles/colors';
+import { getCourseColor, getFriendColor } from '../styles/colors';
 import { ClashExplainerBanner } from './ClashExplainerBanner';
 import { VerificationBanner } from './VerificationBanner';
 
@@ -38,9 +41,17 @@ interface GridEventBlock {
 interface GhostBlock {
   option: SlotOption;
   meeting: Meeting;
+  /** Courses that would have to move if this alternative is picked */
+  clashesWith: string[];
+  laneIdx: number;
+  laneCount: number;
 }
 
-export function TimetableGrid() {
+function allCellsOfDay(day: number): string[] {
+  return Array.from({ length: SLOTS_PER_DAY }, (_, tick) => `${day}-${tick}`);
+}
+
+export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
   const catalog = usePlannerStore((s) => s.catalog);
   const selectedCourseCodes = usePlannerStore((s) => s.selectedCourseCodes);
   const timetables = usePlannerStore((s) => s.timetables);
@@ -51,6 +62,7 @@ export function TimetableGrid() {
   const blockedCells = usePlannerStore((s) => s.blockedCells);
   const setBlockedCellsBatch = usePlannerStore((s) => s.setBlockedCellsBatch);
   const pinnedSlots = usePlannerStore((s) => s.pinnedSlots);
+  const registeredSlots = usePlannerStore((s) => s.registeredSlots);
   const fullSlots = usePlannerStore((s) => s.fullSlots);
   const pinSlot = usePlannerStore((s) => s.pinSlot);
   const unpinSlot = usePlannerStore((s) => s.unpinSlot);
@@ -66,7 +78,6 @@ export function TimetableGrid() {
   const showToast = usePlannerStore((s) => s.showToast);
 
   const activeTimetable = timetables[selectedPlanIndex] ?? null;
-  const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
   const blockedSet = useMemo(() => new Set(blockedCells), [blockedCells]);
   const fullSet = useMemo(() => new Set(fullSlots), [fullSlots]);
 
@@ -88,6 +99,8 @@ export function TimetableGrid() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return; // Alt+← is the browser's Back
+      if (document.querySelector('[role="dialog"]')) return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
         stepPlan(1);
@@ -114,8 +127,16 @@ export function TimetableGrid() {
         setBlockedCellsBatch(cells, mode === 'block');
       }
     };
+    const cancelDrag = () => {
+      dragStateRef.current = { active: false, mode: 'block', visited: new Set() };
+      setDragPreviewKeys([]);
+    };
     window.addEventListener('pointerup', finishDrag);
-    return () => window.removeEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', cancelDrag);
+    return () => {
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', cancelDrag);
+    };
   }, [setBlockedCellsBatch]);
 
   // Determine grid bounds (Mon–Fri default; expand to Sat/Sun or earlier/later hours if courses require)
@@ -154,6 +175,7 @@ export function TimetableGrid() {
 
   // Compute Ghost Alternative-Slot overlays for hovered/selected component
   const ghostBlocksByDay = useMemo(() => {
+    const raw: Array<Array<Omit<GhostBlock, 'laneIdx' | 'laneCount'>>> = Array.from({ length: 7 }, () => []);
     const byDay: GhostBlock[][] = Array.from({ length: 7 }, () => []);
     if (!showGhostAlts || !activeGhostCompId || !activeTimetable) return byDay;
 
@@ -172,13 +194,19 @@ export function TimetableGrid() {
     for (const opt of comp.options) {
       if (fullSet.has(opt.id)) continue;
       if (currentOpt && opt.id === currentOpt.id) continue;
+      const clashesWith = activeTimetable.slots
+        .filter((s) => s.componentId !== activeGhostCompId && slotOptionsClash(s, opt))
+        .map((s) => `${s.courseCode} ${s.group}`);
       for (const m of opt.meetings) {
         const key = `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`;
         if (seenTimeKeys.has(key)) continue;
         seenTimeKeys.add(key);
-        byDay[m.day]!.push({ option: opt, meeting: m });
+        raw[m.day]!.push({ option: opt, meeting: m, clashesWith });
       }
     }
+    raw.forEach((list, d) => {
+      byDay[d] = layoutLanes(list, (g) => g.meeting).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
+    });
     return byDay;
   }, [showGhostAlts, activeGhostCompId, activeTimetable, catalog, fullSet]);
 
@@ -197,46 +225,38 @@ export function TimetableGrid() {
       }
     }
 
-    for (let d = 0; d < 7; d++) {
-      const list = rawByDay[d]!;
-      list.forEach((item) => {
-        const overlapping = list.filter(
-          (other) =>
-            other.meeting.startSlot < item.meeting.endSlot &&
-            other.meeting.endSlot > item.meeting.startSlot
-        );
-        byDay[d]!.push({
-          ...item,
-          laneCount: overlapping.length,
-          laneIdx: overlapping.indexOf(item),
-        });
-      });
-    }
+    rawByDay.forEach((list, d) => {
+      byDay[d] = layoutLanes(list, (b) => b.meeting).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
+    });
 
     return byDay;
   }, [activeTimetable]);
 
   // Visible Friend Overlay blocks per day
   const friendBlocksByDay = useMemo(() => {
-    const byDay: Array<
-      Array<{ friendName: string; courseCode: string; group: string; meeting: Meeting }>
-    > = Array.from({ length: 7 }, () => []);
+    const byDay: Array<Array<{ color: string; lane: number; meeting: Meeting }>> = Array.from({ length: 7 }, () => []);
     if (!showFriendOverlay) return byDay;
-    for (const friend of friends) {
-      if (!friend.visible) continue;
+    let lane = 0;
+    friends.forEach((friend, friendIdx) => {
+      if (!friend.visible) return;
+      const color = getFriendColor(friendIdx, theme);
       for (const fs of friend.slots) {
-        for (const m of fs.meetings) {
-          byDay[m.day]!.push({
-            friendName: friend.name,
-            courseCode: fs.courseCode,
-            group: fs.group,
-            meeting: m,
-          });
-        }
+        for (const m of fs.meetings) byDay[m.day]!.push({ color, lane, meeting: m });
       }
-    }
+      lane++;
+    });
     return byDay;
-  }, [friends, showFriendOverlay]);
+  }, [friends, showFriendOverlay, theme]);
+
+  // Touch: a swipe must scroll the page, so a finger blocks by tapping instead of dragging
+  const lastPointerTypeRef = useRef('mouse');
+
+  const toggleDay = (day: number) => {
+    const cells = allCellsOfDay(day);
+    const block = !cells.every((c) => blockedSet.has(c));
+    setBlockedCellsBatch(cells, block);
+    showToast(block ? `Blocked all of ${DAY_NAMES[day]}` : `Unblocked ${DAY_NAMES[day]}`);
+  };
 
   const startDragCell = (cellKey: string) => {
     const mode = blockedSet.has(cellKey) ? 'unblock' : 'block';
@@ -279,7 +299,7 @@ export function TimetableGrid() {
               <ChevronLeft className="w-4 h-4" />
             </button>
             <span id="plan-counter-label" className="px-2 text-xs font-bold tabular-nums">
-              {solving
+              {solving && timetables.length === 0
                 ? 'Solving…'
                 : timetables.length > 0
                   ? `Plan #${selectedPlanIndex + 1} of ${timetables.length}`
@@ -339,7 +359,7 @@ export function TimetableGrid() {
                     type="button"
                     onClick={() => {
                       savePlanBookmark(key, activeTimetable);
-                      showToast(`Saved as Plan ${key}`);
+                      showToast(savedPlans[key] ? `Replaced Plan ${key}` : `Saved as Plan ${key}`);
                     }}
                     className="px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                     style={
@@ -361,11 +381,13 @@ export function TimetableGrid() {
             id="btn-toggle-ghost-alts"
             type="button"
             onClick={() => setShowGhostAlts(!showGhostAlts)}
+            aria-pressed={showGhostAlts}
+            title="Show other time slots for the class you pick"
             className="glass-pill px-2.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             style={showGhostAlts ? { color: 'var(--accent)' } : { color: 'var(--text-muted)' }}
           >
             {showGhostAlts ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-            <span>Ghost Alts</span>
+            <span>Alternatives</span>
           </button>
 
           {friends.length > 0 && (
@@ -377,7 +399,7 @@ export function TimetableGrid() {
               style={showFriendOverlay ? { color: 'var(--accent)' } : { color: 'var(--text-muted)' }}
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Overlay ({visibleFriendsCount})</span>
+              <span>Friends ({visibleFriendsCount})</span>
             </button>
           )}
         </div>
@@ -391,12 +413,19 @@ export function TimetableGrid() {
 
       {/* Helper Hint Row */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-        <span>
-          Drag empty cells to block hours · Hover a class for Ghost Alternatives · Click a class to Pin or Mark Full
+        <span className="hidden sm:inline">
+          Drag empty cells to block hours · Click a day name to block the whole day · Click a class to pin, swap or mark it full
         </span>
+        <span className="sm:hidden">Tap a class for options · Tap empty cells or a day name to block time</span>
         {stats && stats.rawCombinations > 0 && (
-          <span className="font-mono tabular-nums">
-            {stats.uniqueShapes} shapes collapsed from {stats.rawCombinations} raw combos · ← / → keys
+          <span
+            className="tabular-nums"
+            title={`${stats.rawCombinations.toLocaleString()} slot combinations, grouped by identical class times`}
+          >
+            {stats.truncated
+              ? `Best picks from over ${stats.uniqueShapes.toLocaleString()} timetables`
+              : `${stats.uniqueShapes.toLocaleString()} possible ${stats.uniqueShapes === 1 ? 'timetable' : 'timetables'}`}
+            <span className="hidden sm:inline"> · ← / → to browse</span>
           </span>
         )}
       </div>
@@ -452,7 +481,7 @@ export function TimetableGrid() {
                 style={{ color: 'var(--accent)' }}
               >
                 <PinOff className="w-3.5 h-3.5" />
-                <span>Unpin</span>
+                <span>{registeredSlots[selectedSlot.componentId] ? 'Undo registered' : 'Unpin'}</span>
               </button>
             ) : (
               <button
@@ -497,6 +526,38 @@ export function TimetableGrid() {
         </div>
       )}
 
+      {/* Friend color legend */}
+      {showFriendOverlay && visibleFriendsCount > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
+          {friends.map((f, i) =>
+            f.visible ? (
+              <span key={f.id} className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-3.5 rounded-full" style={{ background: getFriendColor(i, theme) }} />
+                {f.name}
+              </span>
+            ) : null
+          )}
+        </div>
+      )}
+
+      {/* Empty state */}
+      {selectedCourseCodes.length === 0 && (
+        <div id="grid-empty-state" className="rounded-3xl p-6 text-center space-y-3" style={{ background: 'var(--glass-bg-strong)' }}>
+          <div className="text-sm font-bold">Pick your courses to see timetables</div>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Tick the courses you&apos;re taking in the Courses list. Every timetable shown is free of clashes.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenImport}
+            className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+          >
+            My courses aren&apos;t listed
+          </button>
+        </div>
+      )}
+
       {/* Main Weekly Grid */}
       <div className="overflow-x-auto">
         <div
@@ -520,11 +581,17 @@ export function TimetableGrid() {
             </div>
             {Array.from({ length: numDays }, (_, d) => {
               const isFreeDay = activeTimetable?.score.freeDays.includes(d as DayIndex);
+              const isDayBlocked = allCellsOfDay(d).every((c) => blockedSet.has(c));
               return (
-                <div
+                <button
                   key={d}
-                  className="py-2.5 text-center border-l flex items-center justify-center gap-1.5"
-                  style={{ borderColor: 'var(--glass-hairline)' }}
+                  id={`day-header-${d}`}
+                  type="button"
+                  aria-pressed={isDayBlocked}
+                  title={isDayBlocked ? `Unblock ${DAY_NAMES[d]}` : `Block all of ${DAY_NAMES[d]}`}
+                  onClick={() => toggleDay(d)}
+                  className="py-2.5 text-center border-l flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[var(--pill-hover)]"
+                  style={{ borderColor: 'var(--glass-hairline)', color: isDayBlocked ? 'var(--danger)' : undefined }}
                 >
                   <span>{DAY_NAMES[d]}</span>
                   {isFreeDay && (
@@ -535,7 +602,7 @@ export function TimetableGrid() {
                       Free
                     </span>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>
@@ -589,8 +656,15 @@ export function TimetableGrid() {
                       key={cellKey}
                       data-cell-key={cellKey}
                       onPointerDown={(e) => {
+                        lastPointerTypeRef.current = e.pointerType;
+                        if (e.pointerType === 'touch' || e.button !== 0) return;
                         e.preventDefault();
                         startDragCell(cellKey);
+                      }}
+                      onClick={() => {
+                        if (lastPointerTypeRef.current === 'touch') {
+                          setBlockedCellsBatch([cellKey], !blockedSet.has(cellKey));
+                        }
                       }}
                       onPointerEnter={() => enterDragCell(cellKey)}
                       className="w-full cursor-crosshair transition-colors"
@@ -629,14 +703,14 @@ export function TimetableGrid() {
                   return (
                     <div
                       key={`friend-${day}-${idx}`}
-                      className="absolute right-1 w-2.5 rounded-full pointer-events-none z-10"
+                      className="absolute w-1.5 rounded-full pointer-events-none z-10"
                       style={{
                         top: `${top}px`,
                         height: `${Math.max(16, height)}px`,
-                        background: 'var(--accent)',
-                        opacity: 0.45,
+                        right: `${2 + fb.lane * 7}px`,
+                        background: fb.color,
+                        opacity: 0.8,
                       }}
-                      title={`Friend ${fb.friendName}: ${fb.courseCode} ${fb.group}`}
                     />
                   );
                 })}
@@ -645,33 +719,43 @@ export function TimetableGrid() {
                 {ghostBlocksByDay[day]!.map((ghost, idx) => {
                   const top = (ghost.meeting.startSlot - startTick) * ROW_HEIGHT_PX + 2;
                   const height = (ghost.meeting.endSlot - ghost.meeting.startSlot) * ROW_HEIGHT_PX - 4;
-                  const color = getCourseColor(ghost.option.courseCode, allCodes, theme);
+                  const color = getCourseColor(ghost.option.courseCode, selectedCourseCodes, theme);
                   return (
                     <button
                       key={`ghost-${ghost.option.id}-${idx}`}
                       type="button"
+                      title={
+                        ghost.clashesWith.length > 0
+                          ? `Overlaps ${ghost.clashesWith.join(', ')}, which would have to move`
+                          : 'Fits with your other classes'
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         pinSlot(ghost.option.componentId, ghost.option.id);
                         setSelectedSlotId(ghost.option.id);
                         showToast(`Swapped to ${ghost.option.courseCode} ${ghost.option.group}`);
                       }}
-                      className="absolute left-1 right-1 rounded-2xl px-2 py-1 text-left cursor-pointer z-20 transition-transform hover:scale-[1.01]"
+                      className="absolute rounded-2xl px-2 py-1 text-left overflow-hidden cursor-pointer z-20 transition-transform hover:scale-[1.01]"
                       style={{
                         top: `${top}px`,
                         height: `${Math.max(24, height)}px`,
-                        background: color.glass,
-                        border: `2px dashed ${color.solid}`,
+                        left: `calc(${(ghost.laneIdx * 100) / ghost.laneCount}% + 3px)`,
+                        width: `calc(${100 / ghost.laneCount}% - 6px)`,
+                        // Opaque backing so the class underneath doesn't show through the label
+                        background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
+                        border: `2px dashed ${ghost.clashesWith.length > 0 ? 'var(--warning)' : color.solid}`,
                         color: color.text,
+                        // While only hovering, a clickable preview would steal the pointer and flicker
+                        pointerEvents: selectedSlot ? 'auto' : 'none',
                       }}
                     >
                       <div className="text-[11px] font-bold truncate leading-tight flex items-center gap-1">
                         <Sparkles className="w-3 h-3 shrink-0" />
-                        <span>Alt: {ghost.option.group}</span>
+                        <span className="truncate">{ghost.option.group}</span>
                       </div>
                       {height >= 42 && (
                         <div className="text-[10px] truncate opacity-80">
-                          Click to swap · {ghost.meeting.weeksLabel}
+                          {ghost.clashesWith.length > 0 ? `Moves ${ghost.clashesWith.join(', ')}` : `Swap · ${ghost.meeting.weeksLabel}`}
                         </div>
                       )}
                     </button>
@@ -685,7 +769,7 @@ export function TimetableGrid() {
                   const widthPct = 100 / block.laneCount;
                   const leftPct = block.laneIdx * widthPct;
 
-                  const color = getCourseColor(block.slot.courseCode, allCodes, theme);
+                  const color = getCourseColor(block.slot.courseCode, selectedCourseCodes, theme);
                   const isPinned = pinnedSlots[block.slot.componentId] === block.slot.id;
                   const isSelected = selectedSlotId === block.slot.id;
                   const groupNames = block.equivGroups.map((g) => g.group).join('/');
@@ -729,7 +813,8 @@ export function TimetableGrid() {
                         height: `${Math.max(24, height)}px`,
                         left: `calc(${leftPct}% + 3px)`,
                         width: `calc(${widthPct}% - 6px)`,
-                        background: color.glass,
+                        // Backing layer keeps the grid lines from running through the text
+                        background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
                         border: isSelected
                           ? `2px solid ${color.solid}`
                           : `1px ${isOnline ? 'dashed' : 'solid'} ${color.border}`,
@@ -743,7 +828,11 @@ export function TimetableGrid() {
                             ? `${block.slot.courseCode.slice(-4)} ${block.slot.group}`
                             : `${block.slot.courseCode} ${groupNames}`}
                         </span>
-                        {isPinned && <span title="Pinned / Registered">📌</span>}
+                        {isPinned && (
+                          <span title={registeredSlots[block.slot.componentId] ? 'Registered' : 'Pinned'}>
+                            {registeredSlots[block.slot.componentId] ? '🔒' : '📌'}
+                          </span>
+                        )}
                       </div>
 
                       {height >= 44 && (

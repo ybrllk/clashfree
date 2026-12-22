@@ -69,6 +69,25 @@ interface PdfTextItemLike {
 }
 
 /**
+ * Rebuilds visual rows from PDF text runs. Runs join the current row while their baseline is within
+ * a few points of it, so a table row never splits just because its cells differ slightly in height.
+ */
+export function groupPdfItemsIntoLines(items: readonly PdfTextItemLike[]): string[] {
+  const ROW_TOLERANCE = 3;
+  const runs = items
+    .map((i) => ({ text: (i.str ?? '').trim(), x: i.transform?.[4] ?? 0, y: i.transform?.[5] ?? 0 }))
+    .filter((r) => r.text)
+    .sort((a, b) => b.y - a.y);
+  const rows: Array<typeof runs> = [];
+  for (const run of runs) {
+    const row = rows[rows.length - 1];
+    if (row && Math.abs(row[0]!.y - run.y) <= ROW_TOLERANCE) row.push(run);
+    else rows.push([run]);
+  }
+  return rows.map((row) => row.sort((a, b) => a.x - b.x).map((r) => r.text).join(' '));
+}
+
+/**
  * Extracts line-grouped text from a PDF file using lazy-loaded pdfjs-dist ($0, instant).
  * If the PDF contains only scanned images (< 25 chars of text), falls back to OCR automatically.
  */
@@ -93,24 +112,7 @@ export async function extractTextFromPdf(
     const page = await doc.getPage(p);
     const content = await page.getTextContent();
 
-    // Group PDF text items by rounded Y coordinate so table rows remain intact on one line
-    const rowBuckets = new Map<number, Array<{ x: number; text: string }>>();
-    for (const rawItem of content.items) {
-      const item = rawItem as PdfTextItemLike;
-      const text = (item.str ?? '').trim();
-      if (!text) continue;
-      const x = item.transform?.[4] ?? 0;
-      const y = Math.round((item.transform?.[5] ?? 0) / 4) * 4;
-      const bucket = rowBuckets.get(y) ?? [];
-      bucket.push({ x, text });
-      rowBuckets.set(y, bucket);
-    }
-
-    const sortedYs = Array.from(rowBuckets.keys()).sort((a, b) => b - a);
-    for (const y of sortedYs) {
-      const rowItems = rowBuckets.get(y)!.sort((a, b) => a.x - b.x);
-      lines.push(rowItems.map((i) => i.text).join(' '));
-    }
+    lines.push(...groupPdfItemsIntoLines(content.items as PdfTextItemLike[]));
   }
 
   const joined = lines.join('\n').trim();

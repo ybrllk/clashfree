@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { DAY_NAMES, formatMeetingTimeRange } from '@clashfree/core';
 import {
   AlertTriangle,
@@ -11,10 +10,14 @@ import {
 } from 'lucide-react';
 import { usePlannerStore } from '../store/usePlannerStore';
 import { getCourseColor } from '../styles/colors';
+import { copyToClipboard } from '../utils/browser';
 import { ClashExplainerBanner } from './ClashExplainerBanner';
 
 export function PanicModeView() {
-  const catalog = usePlannerStore((s) => s.catalog);
+  const selectedCourseCodes = usePlannerStore((s) => s.selectedCourseCodes);
+  const planChanges = usePlannerStore((s) => s.planChanges);
+  const solving = usePlannerStore((s) => s.solving);
+  const setActiveTab = usePlannerStore((s) => s.setActiveTab);
   const timetables = usePlannerStore((s) => s.timetables);
   const selectedPlanIndex = usePlannerStore((s) => s.selectedPlanIndex);
   const registeredSlots = usePlannerStore((s) => s.registeredSlots);
@@ -26,11 +29,11 @@ export function PanicModeView() {
   const showToast = usePlannerStore((s) => s.showToast);
 
   const activeTimetable = timetables[selectedPlanIndex] ?? null;
-  const allCodes = useMemo(() => catalog.map((c) => c.code), [catalog]);
+  const changeByComponent = new Map(planChanges.map((c) => [c.componentId, c]));
 
-  const copyText = (text: string, label: string) => {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    showToast(`Copied ${label}: ${text}`);
+  const copyText = async (text: string, label: string) => {
+    const ok = await copyToClipboard(text);
+    showToast(ok ? `Copied ${label}: ${text}` : `Couldn't copy. ${label} is ${text}`);
   };
 
   const totalComponents = activeTimetable?.slots.length ?? 0;
@@ -54,8 +57,8 @@ export function PanicModeView() {
             <div>
               <h2 className="text-base font-bold tracking-tight">Registration Day Panic Mode</h2>
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                Click <strong>Registered</strong> to lock slots you&apos;ve secured. If a slot fills up mid-bidding, hit{' '}
-                <strong>Slot Full!</strong> to instantly re-solve around everything you already registered.
+                Tap <strong>Mark Registered</strong> once UnitReg accepts a class. If a class is full, tap{' '}
+                <strong>Slot Full!</strong> and ClashFree finds the closest timetable that keeps everything you registered.
               </p>
             </div>
           </div>
@@ -98,6 +101,46 @@ export function PanicModeView() {
         )}
       </div>
 
+      {/* What the last tap changed */}
+      {planChanges.length > 0 && (
+        <div
+          id="panic-plan-changes"
+          role="status"
+          className="rounded-3xl p-4 text-xs space-y-1"
+          style={{
+            background: 'var(--warning-bg)',
+            border: '1px solid color-mix(in srgb, var(--warning) 35%, transparent)',
+          }}
+        >
+          <div className="font-bold" style={{ color: 'var(--warning)' }}>
+            {planChanges.length === 1 ? '1 class changed' : `${planChanges.length} classes changed`}. Everything else stays the same.
+          </div>
+          {planChanges.map((c) => (
+            <div key={c.componentId}>
+              <strong>{c.componentId.replace(':', ' ')}</strong>: {c.from} → <strong>{c.to}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Nothing to register yet */}
+      {!activeTimetable && !solving && selectedCourseCodes.length === 0 && (
+        <div className="glass-island rounded-[28px] p-6 text-center space-y-3">
+          <div className="text-sm font-bold">No timetable to register yet</div>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Pick your courses in the Planner first, then come back here on registration day.
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveTab('planner')}
+            className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
+            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+          >
+            Go to Planner
+          </button>
+        </div>
+      )}
+
       {/* Clash Explainer if all alternatives ran out */}
       <ClashExplainerBanner />
 
@@ -105,7 +148,7 @@ export function PanicModeView() {
       {activeTimetable && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
           {activeTimetable.slots.map((slot) => {
-            const color = getCourseColor(slot.courseCode, allCodes, theme);
+            const color = getCourseColor(slot.courseCode, selectedCourseCodes, theme);
             const isRegistered = registeredSlots[slot.componentId] === slot.id;
             const backups = (activeTimetable.equivalentGroups[slot.componentId] ?? []).filter(
               (b) => b.id !== slot.id
@@ -146,6 +189,14 @@ export function PanicModeView() {
                             Locked
                           </span>
                         )}
+                        {changeByComponent.has(slot.componentId) && (
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[11px] font-bold"
+                            style={{ background: 'var(--warning-bg)', color: 'var(--warning)' }}
+                          >
+                            Changed
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
                         {slot.courseName} · {slot.mode.toUpperCase()}
@@ -157,7 +208,7 @@ export function PanicModeView() {
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
-                      onClick={() => copyText(slot.courseCode, 'Course Code')}
+                      onClick={() => void copyText(slot.courseCode, 'Course Code')}
                       className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3" />
@@ -165,7 +216,7 @@ export function PanicModeView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => copyText(slot.slotNumber, 'Slot #')}
+                      onClick={() => void copyText(slot.slotNumber, 'Slot #')}
                       className="glass-pill px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                     >
                       <Copy className="w-3 h-3" />
@@ -210,7 +261,7 @@ export function PanicModeView() {
                     }
                   >
                     {isRegistered ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                    <span>{isRegistered ? 'Registered (Locked)' : 'Mark Registered & Lock'}</span>
+                    <span>{isRegistered ? 'Registered (Locked)' : 'Mark Registered'}</span>
                   </button>
 
                   {!isRegistered && (
@@ -219,7 +270,7 @@ export function PanicModeView() {
                       type="button"
                       onClick={() => {
                         markSlotFull(slot.id, slot.componentId);
-                        showToast(`Marked ${slot.courseCode} ${slot.group} FULL — re-solved!`);
+                        showToast(`Marked ${slot.courseCode} ${slot.group} (#${slot.slotNumber}) full`);
                       }}
                       className="px-3.5 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       style={{ background: 'var(--danger)', color: '#fff' }}
