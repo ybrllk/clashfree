@@ -1,6 +1,8 @@
 import {
   DAY_NAMES,
+  formatMeetingTimeRange,
   formatSlotTime,
+  gridSpan,
   layoutLanes,
   type GroupedTimetable,
 } from '@clashfree/core';
@@ -205,6 +207,8 @@ export function renderTimetableToCanvas(
     room: string;
     weeksLabel: string;
     mode: string;
+    /** Real time, for classes the hour lines can't show exactly */
+    offGridTime: string;
   }
 
   const blocks: PlacedBlock[] = [];
@@ -213,8 +217,8 @@ export function renderTimetableToCanvas(
     for (const m of s.meetings) {
       blocks.push({
         day: m.day,
-        startSlot: m.startSlot,
-        endSlot: m.endSlot,
+        ...gridSpan(m),
+        offGridTime: m.startMin === undefined ? '' : `${formatMeetingTimeRange(m)} · `,
         courseCode: s.courseCode,
         courseName: s.courseName,
         group: eqGroups,
@@ -267,7 +271,7 @@ export function renderTimetableToCanvas(
       if (bh > 64) {
         ctx.font = `500 ${isPhone ? 17 : 19}px ${fontBase}`;
         ctx.globalAlpha = 0.85;
-        ctx.fillText(b.room, tx, by + 58);
+        ctx.fillText(`${b.offGridTime}${b.room}`, tx, by + 58);
       }
       if (bh > 94) {
         ctx.font = `500 ${isPhone ? 16 : 18}px ${fontBase}`;

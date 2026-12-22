@@ -46,7 +46,7 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
   };
 
   return (
-    <header className="glass-island rounded-[28px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <header className="glass-island rounded-[28px] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
       {/* Brand & Context */}
       <div className="flex items-center gap-3 min-w-0">
         <ClashFreeLogo size={36} className="shrink-0 drop-shadow-sm" />
@@ -77,7 +77,7 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
       {/* Liquid Glass Segmented View Switcher */}
       <nav
         aria-label="Primary workspace views"
-        className="glass-pill p-1 rounded-full inline-flex items-center gap-1 overflow-x-auto max-w-full"
+        className="glass-pill p-1 rounded-full flex sm:inline-flex items-center gap-1 w-full sm:w-auto"
       >
         {NAV_TABS.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -87,24 +87,24 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
               id={`nav-tab-${id}`}
               type="button"
               onClick={() => setActiveTab(id)}
-              className="px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
+              className="tap flex-auto justify-center px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-all"
               style={
                 active
                   ? {
-                      background: 'var(--accent)',
+                      background: 'var(--accent-fill)',
                       color: 'var(--accent-fg)',
                       boxShadow: '0 4px 12px color-mix(in srgb, var(--accent) 32%, transparent)',
                     }
                   : { color: 'var(--text-secondary)' }
               }
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5 hidden min-[480px]:block" />
               <span>{label}</span>
               {id === 'compare' && savedCount > 0 && (
                 <span
                   className="px-1.5 py-0.2 rounded-full text-[11px] font-bold tabular-nums"
                   style={{
-                    background: active ? 'rgba(255,255,255,0.25)' : 'var(--glass-hairline)',
+                    background: active ? 'var(--badge-on-fill)' : 'var(--glass-hairline)',
                   }}
                 >
                   {savedCount}
@@ -114,8 +114,8 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
                 <span
                   className="px-1.5 py-0.2 rounded-full text-[11px] font-bold tabular-nums"
                   style={{
-                    background: active ? 'rgba(255,255,255,0.25)' : 'var(--danger-bg)',
-                    color: active ? '#fff' : 'var(--danger)',
+                    background: active ? 'var(--badge-on-fill)' : 'var(--danger-bg)',
+                    color: active ? 'var(--accent-fg)' : 'var(--danger)',
                   }}
                 >
                   {fullSlots.length}
@@ -127,14 +127,14 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
       </nav>
 
       {/* Right Utility Actions */}
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
         {extensionDetected && (
           <button
             id="btn-topbar-unitreg-sync"
             type="button"
             onClick={triggerUnitRegSync}
-            className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            className="tap flex-auto justify-center px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+            style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             <span>Sync UnitReg</span>
           </button>
@@ -144,9 +144,9 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
           id="btn-open-import"
           type="button"
           onClick={onOpenImport}
-          className="glass-pill px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="tap flex-auto justify-center glass-pill px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Upload className="w-3.5 h-3.5" />
+          <Upload className="w-3.5 h-3.5 hidden min-[380px]:block" />
           <span>Import</span>
         </button>
 
@@ -154,14 +154,14 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
           id="btn-open-friends"
           type="button"
           onClick={onOpenFriends}
-          className="glass-pill px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          className="tap flex-auto justify-center glass-pill px-2 sm:px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >
-          <Users className="w-3.5 h-3.5" />
+          <Users className="w-3.5 h-3.5 hidden min-[380px]:block" />
           <span>Friends</span>
           {visibleFriendCount > 0 && (
             <span
               className="px-1.5 rounded-full text-[11px] font-bold tabular-nums"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               {visibleFriendCount}
             </span>
@@ -172,10 +172,10 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
           id="btn-open-export"
           type="button"
           onClick={onOpenExport}
-          className="px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-opacity hover:opacity-90"
+          className="tap flex-auto justify-center px-2 sm:px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-sm transition-opacity hover:opacity-90"
           style={{ background: 'var(--text-primary)', color: theme === 'dark' ? '#0F172A' : '#FFFFFF' }}
         >
-          <Download className="w-3.5 h-3.5" />
+          <Download className="w-3.5 h-3.5 hidden min-[380px]:block" />
           <span>Export</span>
         </button>
 
@@ -184,7 +184,7 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
           type="button"
           onClick={toggleTheme}
           aria-label="Toggle light and dark theme"
-          className="glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
+          className="tap shrink-0 glass-pill w-8 h-8 rounded-full inline-flex items-center justify-center cursor-pointer"
         >
           {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
         </button>

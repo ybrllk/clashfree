@@ -1,3 +1,5 @@
+import { meetingTimeKey } from '../bitmask.js';
+import { describeSlotId } from '../labels.js';
 import type { Course, SlotOption } from '../types.js';
 
 export interface SlotVerificationChange {
@@ -18,7 +20,7 @@ export interface VerificationReport {
 
 function slotTimeSignature(slot: SlotOption): string {
   return slot.meetings
-    .map((m) => `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`)
+    .map(meetingTimeKey)
     .sort()
     .join('|');
 }
@@ -80,7 +82,7 @@ export function diffCatalogAgainstVerified(
         courseCode,
         previousSlotId: slotId,
         status: 'removed',
-        detail: `Pinned slot ${slotId.split('#')[0]} is no longer offered on UnitReg.`,
+        detail: `${describeSlotId(slotId)}, which you pinned, is no longer offered on UnitReg.`,
       });
     } else if (prevSlot && slotTimeSignature(prevSlot) !== slotTimeSignature(verifiedSlot)) {
       changedPinnedSlots.push({
@@ -88,7 +90,7 @@ export function diffCatalogAgainstVerified(
         courseCode,
         previousSlotId: slotId,
         status: 'time-changed',
-        detail: `Pinned slot ${verifiedSlot.group} changed schedule time on UnitReg.`,
+        detail: `${describeSlotId(slotId)}, which you pinned, has a new time on UnitReg.`,
       });
     }
   }

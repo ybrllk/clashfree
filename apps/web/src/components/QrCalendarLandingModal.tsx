@@ -33,7 +33,7 @@ export function QrCalendarLandingModal() {
         <div className="flex items-center gap-2">
           <div
             className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             <Calendar className="w-4 h-4" />
           </div>
@@ -57,7 +57,7 @@ export function QrCalendarLandingModal() {
             type="button"
             onClick={triggerDownload}
             className="w-full py-2.5 rounded-full font-semibold inline-flex items-center justify-center gap-2 cursor-pointer shadow-sm"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             <Download className="w-4 h-4" />
             <span>Download &amp; Add to Calendar (.ics)</span>

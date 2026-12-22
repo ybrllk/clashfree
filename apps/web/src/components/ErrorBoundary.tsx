@@ -39,7 +39,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
               type="button"
               onClick={() => window.location.reload()}
               className="px-4 py-2 rounded-full cursor-pointer"
-              style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+              style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               Reload
             </button>

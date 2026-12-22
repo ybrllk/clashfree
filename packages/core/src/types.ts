@@ -13,6 +13,12 @@ export interface Meeting {
   weekMask: number;
   weeksLabel: string;
   room: string;
+  /**
+   * Exact start and end in minutes from midnight. Only set when the class does not sit on the
+   * 30-minute grid (10:15) or runs outside it (until 23:00); the slots are then rounded outwards.
+   */
+  startMin?: number;
+  endMin?: number;
 }
 
 export interface SlotOption {
@@ -176,6 +182,8 @@ export interface ClashExplanation {
     type: ComponentType;
     reason: string;
   }>;
+  /** Plain sentences naming the classes that overlap, when no filter is to blame */
+  conflicts: string[];
   suggestions: RelaxationSuggestion[];
 }
 

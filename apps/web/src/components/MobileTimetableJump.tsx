@@ -25,7 +25,7 @@ export function MobileTimetableJump({ targetId }: { targetId: string }) {
       type="button"
       onClick={() => document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
       className="lg:hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 shadow-lg cursor-pointer whitespace-nowrap"
-      style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+      style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
     >
       <ArrowDown className="w-3.5 h-3.5" />
       <span>See my timetable</span>

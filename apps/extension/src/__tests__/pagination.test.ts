@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectReferencedPages } from '@clashfree/core';
 import {
+  detectReferencedPages,
   detectUnitRegBlockReason,
   extractTrimesterLabel,
   hasNextUnitRegPage,

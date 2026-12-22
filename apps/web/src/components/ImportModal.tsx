@@ -127,7 +127,7 @@ export function ImportModal({ initialTab = 'paste', onClose }: ImportModalProps)
               className="px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               style={
                 tab === id
-                  ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                  ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                   : { color: 'var(--text-secondary)' }
               }
             >
@@ -411,7 +411,7 @@ export function ImportModal({ initialTab = 'paste', onClose }: ImportModalProps)
                 type="button"
                 onClick={handleCreateManual}
                 className="px-4 py-2 rounded-full font-semibold cursor-pointer"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
               >
                 Add Course &amp; Select
               </button>
@@ -455,7 +455,7 @@ export function ImportModal({ initialTab = 'paste', onClose }: ImportModalProps)
                       onClose();
                     }}
                     className="px-4 py-2 rounded-full font-semibold cursor-pointer shadow-sm"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     Open UTAR UnitReg &amp; Verify Courses
                   </button>
@@ -495,7 +495,7 @@ export function ImportModal({ initialTab = 'paste', onClose }: ImportModalProps)
                     href="./clashfree-extension.zip"
                     download="clashfree-extension.zip"
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full font-semibold shadow-sm"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                    style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Upload className="w-3.5 h-3.5 rotate-180" />
                     <span>Download Chrome / Edge Extension (.zip)</span>

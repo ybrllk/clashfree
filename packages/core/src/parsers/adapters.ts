@@ -102,8 +102,7 @@ export function buildManualCourse(draft: ManualCourseDraft): { course: Course | 
     const existing = comp.options.find((o) => o.id === optionId);
     const meeting = {
       day: s.day,
-      startSlot: period.startSlot,
-      endSlot: period.endSlot,
+      ...period,
       weekMask,
       weeksLabel,
       room: s.room.trim() || (s.mode === 'online' ? 'Online' : 'TBA'),

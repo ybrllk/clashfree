@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DAY_NAMES,
   SLOTS_PER_DAY,
+  describeSlotId,
   formatMeetingTimeRange,
   formatSlotTime,
+  gridSpan,
   layoutLanes,
+  meetingTimeKey,
   slotOptionsClash,
   type DayIndex,
   type Meeting,
@@ -45,6 +48,12 @@ interface GhostBlock {
   clashesWith: string[];
   laneIdx: number;
   laneCount: number;
+}
+
+/** Pixel position of a class inside its day column */
+function blockBox(meeting: Meeting, startTick: number): { top: number; height: number } {
+  const { startSlot, endSlot } = gridSpan(meeting);
+  return { top: (startSlot - startTick) * ROW_HEIGHT_PX + 2, height: (endSlot - startSlot) * ROW_HEIGHT_PX - 4 };
 }
 
 function allCellsOfDay(day: number): string[] {
@@ -187,7 +196,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
     const seenTimeKeys = new Set<string>();
     if (currentOpt) {
       for (const m of currentOpt.meetings) {
-        seenTimeKeys.add(`${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`);
+        seenTimeKeys.add(meetingTimeKey(m));
       }
     }
 
@@ -198,14 +207,14 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
         .filter((s) => s.componentId !== activeGhostCompId && slotOptionsClash(s, opt))
         .map((s) => `${s.courseCode} ${s.group}`);
       for (const m of opt.meetings) {
-        const key = `${m.day}:${m.startSlot}-${m.endSlot}:${m.weekMask}`;
+        const key = meetingTimeKey(m);
         if (seenTimeKeys.has(key)) continue;
         seenTimeKeys.add(key);
         raw[m.day]!.push({ option: opt, meeting: m, clashesWith });
       }
     }
     raw.forEach((list, d) => {
-      byDay[d] = layoutLanes(list, (g) => g.meeting).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
+      byDay[d] = layoutLanes(list, (g) => gridSpan(g.meeting)).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
     });
     return byDay;
   }, [showGhostAlts, activeGhostCompId, activeTimetable, catalog, fullSet]);
@@ -226,7 +235,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
     }
 
     rawByDay.forEach((list, d) => {
-      byDay[d] = layoutLanes(list, (b) => b.meeting).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
+      byDay[d] = layoutLanes(list, (b) => gridSpan(b.meeting)).map(({ item, laneIdx, laneCount }) => ({ ...item, laneIdx, laneCount }));
     });
 
     return byDay;
@@ -294,7 +303,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
               onClick={() => stepPlan(-1)}
               disabled={timetables.length <= 1}
               aria-label="Previous timetable"
-              className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-40 hover:bg-[var(--pill-hover)]"
+              className="tap w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-40 hover:bg-[var(--pill-hover)]"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -311,7 +320,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
               onClick={() => stepPlan(1)}
               disabled={timetables.length <= 1}
               aria-label="Next timetable"
-              className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-40 hover:bg-[var(--pill-hover)]"
+              className="tap w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer disabled:opacity-40 hover:bg-[var(--pill-hover)]"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -361,10 +370,10 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                       savePlanBookmark(key, activeTimetable);
                       showToast(savedPlans[key] ? `Replaced Plan ${key}` : `Saved as Plan ${key}`);
                     }}
-                    className="px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    className="tap justify-center px-2.5 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                     style={
                       isSavedHere
-                        ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                        ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                         : { color: 'var(--text-secondary)' }
                     }
                     title={`Bookmark current timetable as Plan ${key}`}
@@ -383,7 +392,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
             onClick={() => setShowGhostAlts(!showGhostAlts)}
             aria-pressed={showGhostAlts}
             title="Show other time slots for the class you pick"
-            className="glass-pill px-2.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            className="tap glass-pill px-2.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             style={showGhostAlts ? { color: 'var(--accent)' } : { color: 'var(--text-muted)' }}
           >
             {showGhostAlts ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -395,7 +404,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
               id="btn-toggle-friend-overlay"
               type="button"
               onClick={() => setShowFriendOverlay(!showFriendOverlay)}
-              className="glass-pill px-2.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="tap glass-pill px-2.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               style={showFriendOverlay ? { color: 'var(--accent)' } : { color: 'var(--text-muted)' }}
             >
               <Users className="w-3.5 h-3.5" />
@@ -444,7 +453,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
           <div className="space-y-0.5 min-w-0">
             <div className="font-bold flex items-center gap-2 flex-wrap">
               <span>
-                {selectedSlot.courseCode} {selectedSlot.group} ({selectedSlot.type})
+                {describeSlotId(selectedSlot.id)}
               </span>
               <span
                 className="px-2 py-0.5 rounded-full font-mono text-[11px]"
@@ -477,7 +486,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                   unpinSlot(selectedSlot.componentId);
                   showToast(`Unpinned ${selectedSlot.courseCode} ${selectedSlot.group}`);
                 }}
-                className="glass-pill px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="tap glass-pill px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
                 style={{ color: 'var(--accent)' }}
               >
                 <PinOff className="w-3.5 h-3.5" />
@@ -491,8 +500,8 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                   pinSlot(selectedSlot.componentId, selectedSlot.id);
                   showToast(`Pinned ${selectedSlot.courseCode} ${selectedSlot.group}`);
                 }}
-                className="px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
-                style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+                className="tap px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
+                style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
               >
                 <Pin className="w-3.5 h-3.5" />
                 <span>Pin Slot</span>
@@ -507,8 +516,8 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                 setSelectedSlotId(null);
                 showToast(`Marked ${selectedSlot.courseCode} ${selectedSlot.group} full — re-solved!`);
               }}
-              className="px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
-              style={{ background: 'var(--danger)', color: '#fff' }}
+              className="tap px-3 py-1.5 rounded-full font-semibold inline-flex items-center gap-1 cursor-pointer"
+              style={{ background: 'var(--danger-fill)', color: 'var(--accent-fg)' }}
             >
               <Ban className="w-3.5 h-3.5" />
               <span>Mark Full</span>
@@ -518,7 +527,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
               type="button"
               aria-label="Close slot inspector"
               onClick={() => setSelectedSlotId(null)}
-              className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-[var(--pill-hover)]"
+              className="tap w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-[var(--pill-hover)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -551,7 +560,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
             type="button"
             onClick={onOpenImport}
             className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
-            style={{ background: 'var(--accent)', color: 'var(--accent-fg)' }}
+            style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             My courses aren&apos;t listed
           </button>
@@ -590,7 +599,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                   aria-pressed={isDayBlocked}
                   title={isDayBlocked ? `Unblock ${DAY_NAMES[d]}` : `Block all of ${DAY_NAMES[d]}`}
                   onClick={() => toggleDay(d)}
-                  className="py-2.5 text-center border-l flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[var(--pill-hover)]"
+                  className="tap py-2.5 text-center border-l flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[var(--pill-hover)]"
                   style={{ borderColor: 'var(--glass-hairline)', color: isDayBlocked ? 'var(--danger)' : undefined }}
                 >
                   <span>{DAY_NAMES[d]}</span>
@@ -698,8 +707,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
 
                 {/* Friend Overlay Layer */}
                 {friendBlocksByDay[day]!.map((fb, idx) => {
-                  const top = (fb.meeting.startSlot - startTick) * ROW_HEIGHT_PX + 2;
-                  const height = (fb.meeting.endSlot - fb.meeting.startSlot) * ROW_HEIGHT_PX - 4;
+                  const { top, height } = blockBox(fb.meeting, startTick);
                   return (
                     <div
                       key={`friend-${day}-${idx}`}
@@ -717,8 +725,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
 
                 {/* Ghost Alternative-Slot Overlays */}
                 {ghostBlocksByDay[day]!.map((ghost, idx) => {
-                  const top = (ghost.meeting.startSlot - startTick) * ROW_HEIGHT_PX + 2;
-                  const height = (ghost.meeting.endSlot - ghost.meeting.startSlot) * ROW_HEIGHT_PX - 4;
+                  const { top, height } = blockBox(ghost.meeting, startTick);
                   const color = getCourseColor(ghost.option.courseCode, selectedCourseCodes, theme);
                   return (
                     <button
@@ -764,8 +771,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
 
                 {/* Placed Class Capsules */}
                 {blocksByDay[day]!.map((block) => {
-                  const top = (block.meeting.startSlot - startTick) * ROW_HEIGHT_PX + 2;
-                  const height = (block.meeting.endSlot - block.meeting.startSlot) * ROW_HEIGHT_PX - 4;
+                  const { top, height } = blockBox(block.meeting, startTick);
                   const widthPct = 100 / block.laneCount;
                   const leftPct = block.laneIdx * widthPct;
 
@@ -774,6 +780,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                   const isSelected = selectedSlotId === block.slot.id;
                   const groupNames = block.equivGroups.map((g) => g.group).join('/');
                   const isOnline = block.slot.mode === 'online';
+                  const isOffGrid = block.meeting.startMin !== undefined; // the hour lines don't show its time
 
                   // Check if any visible friend shares this exact slot
                   const sharedFriendNames = showFriendOverlay
@@ -839,7 +846,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                         <div className="text-[11px] truncate opacity-85 leading-tight mt-0.5">
                           {block.laneCount > 1
                             ? block.meeting.weeksLabel
-                            : `${isOnline ? 'Online' : block.meeting.room} · ${block.meeting.weeksLabel}`}
+                            : `${isOffGrid ? `${formatMeetingTimeRange(block.meeting)} · ` : ''}${isOnline ? 'Online' : block.meeting.room} · ${block.meeting.weeksLabel}`}
                         </div>
                       )}
 
@@ -852,7 +859,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                       {sharedFriendNames.length > 0 && height >= 48 && (
                         <div
                           className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold whitespace-nowrap max-w-full overflow-hidden"
-                          style={{ background: color.solid, color: '#fff' }}
+                          style={{ background: 'var(--glass-bg-strong)', color: color.text }}
                         >
                           <Users className="w-2.5 h-2.5 shrink-0" />
                           <span className="truncate">w/ {sharedFriendNames.join(', ')}</span>

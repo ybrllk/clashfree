@@ -211,6 +211,12 @@ export function migratePlannerState(persisted: unknown, version: number): Planne
   return state;
 }
 
+const STORAGE_KEY = 'clashfree-workspace-v1';
+
+const plannerStorage = createPlannerStorage<PlannerPersistedState>(() =>
+  usePlannerStore.getState().showToast('Browser storage is full, so your latest changes may not be saved')
+);
+
 export const usePlannerStore = create<PlannerStore>()(
   persist(
     (set, get) => ({
@@ -560,7 +566,7 @@ export const usePlannerStore = create<PlannerStore>()(
             stats,
             explanation,
             selectedPlanIndex,
-            planChanges: anchor && plan ? diffPlans(anchor, plan) : s.planChanges,
+            planChanges: !plan ? [] : anchor ? diffPlans(anchor, plan) : s.planChanges,
             // With 0 plans, remember where the student was until a fix brings plans back
             anchorPlan: plan ? null : anchor,
           };
@@ -607,12 +613,10 @@ export const usePlannerStore = create<PlannerStore>()(
       setPendingQrCalendar: (pendingQrCalendar) => set({ pendingQrCalendar }),
     }),
     {
-      name: 'clashfree-workspace-v1',
+      name: STORAGE_KEY,
       version: 1,
       migrate: migratePlannerState,
-      storage: createPlannerStorage<PlannerPersistedState>(() =>
-        usePlannerStore.getState().showToast('Browser storage is full, so your latest changes may not be saved')
-      ),
+      storage: plannerStorage,
       partialize: (state) => ({
         trimesterLabel: state.trimesterLabel,
         semesterStartDate: state.semesterStartDate,
@@ -635,3 +639,22 @@ export const usePlannerStore = create<PlannerStore>()(
     }
   )
 );
+
+/** Takes over what another ClashFree tab saved, so the two tabs don't erase each other's changes. */
+export function syncFromOtherTab(): void {
+  if (!plannerStorage.changedElsewhere(STORAGE_KEY)) return;
+  const view = stayOnPlan(usePlannerStore.getState());
+  void usePlannerStore.persist.rehydrate();
+  usePlannerStore.setState(view);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) syncFromOtherTab();
+  });
+  // A sleeping tab can miss the event, so look again when the student comes back to it
+  window.addEventListener('pageshow', syncFromOtherTab);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncFromOtherTab();
+  });
+}

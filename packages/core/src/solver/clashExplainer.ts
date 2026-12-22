@@ -1,14 +1,60 @@
-import { DAY_NAMES, formatSlotTime } from '../bitmask.js';
+import { ALL_14_WEEKS_MASK, DAY_NAMES, formatClock, formatSlotTime, formatWeekMask, meetingMinutes, meetingsClash, slotOptionsClash } from '../bitmask.js';
+import { describeComponentId, describeSlotId } from '../labels.js';
 import type {
   ClashExplanation,
   Course,
   FriendTimetable,
   RelaxationSuggestion,
+  SlotOption,
   SolverConstraints,
   SolverWeights,
 } from '../types.js';
 import { DEFAULT_WEIGHTS } from './scorer.js';
 import { filterComponentDomains, solveTimetables } from './solver.js';
+
+/** "Mon 11:00–12:00", plus the weeks when it is not the whole trimester */
+function describeOverlap(a: SlotOption, b: SlotOption): string {
+  for (const ma of a.meetings) {
+    const mb = b.meetings.find((m) => meetingsClash(ma, m));
+    if (!mb) continue;
+    const [ta, tb] = [meetingMinutes(ma), meetingMinutes(mb)];
+    const weeks = ma.weekMask & mb.weekMask;
+    return `${DAY_NAMES[ma.day]} ${formatClock(Math.max(ta.start, tb.start))}–${formatClock(Math.min(ta.end, tb.end))}${
+      weeks === ALL_14_WEEKS_MASK ? '' : ` (${formatWeekMask(weeks)})`
+    }`;
+  }
+  return '';
+}
+
+type Domain = ReturnType<typeof filterComponentDomains>[number];
+
+/** "every UECS1001 Lecture", or "every remaining ..." when a filter already ruled some out */
+function describeAll({ group, validOptions }: Domain): string {
+  const left = validOptions.length < group.options.length ? 'every remaining' : 'every';
+  return `${left} ${describeComponentId(group.id)}`;
+}
+
+const MAX_CONFLICTS = 3;
+
+/** Names the class pairs that can never fit together, whichever slots are picked. */
+function describeConflicts(domains: Domain[]): string[] {
+  const found: string[] = [];
+  domains.forEach((a, i) => {
+    for (const b of domains.slice(i + 1)) {
+      const [as, bs] = [a.validOptions.map((o) => o.option), b.validOptions.map((o) => o.option)];
+      if (!as.every((x) => bs.every((y) => slotOptionsClash(x, y)))) continue;
+      if (as.length === 1 && bs.length === 1) {
+        found.push(`${describeSlotId(as[0]!.id)} and ${describeSlotId(bs[0]!.id)} overlap on ${describeOverlap(as[0]!, bs[0]!)}.`);
+        continue;
+      }
+      const [many, other, others] = as.length > 1 ? [a, b, bs] : [b, a, as];
+      const target = others.length === 1 ? describeSlotId(others[0]!.id) : describeAll(other);
+      const subject = describeAll(many);
+      found.push(`${subject[0]!.toUpperCase()}${subject.slice(1)} overlaps ${target}.`);
+    }
+  });
+  return found.length > 0 ? found.slice(0, MAX_CONFLICTS) : ['Any two of these classes fit, but not all of them together.'];
+}
 
 /**
  * Computes actionable 1-click relaxation suggestions when 0 valid timetables exist.
@@ -160,11 +206,10 @@ export function explainClashes(
       friends
     );
     if (res.stats.uniqueShapes > 0) {
-      const shortLabel = fullId.split('#')[0] ?? fullId;
       suggestions.push({
         id: `restore-${fullId}`,
         kind: 'restore-full',
-        label: `Restore ${shortLabel}`,
+        label: `Restore ${describeSlotId(fullId)}`,
         detail: 'Unmarks this slot as full/banned',
         recoveredShapes: res.stats.uniqueShapes,
         recoveredIsLowerBound: res.stats.truncated,
@@ -187,12 +232,11 @@ export function explainClashes(
       friends
     );
     if (res.stats.uniqueShapes > 0) {
-      const shortLabel = optId.split('#')[0] ?? optId;
       suggestions.push({
         id: `unpin-${compId}`,
         kind: 'unpin-slot',
-        label: `Unpin ${shortLabel}`,
-        detail: `Allows solver to choose alternative times for ${compId}`,
+        label: `Unpin ${describeSlotId(optId)}`,
+        detail: `Allows solver to choose alternative times for ${describeComponentId(compId)}`,
         recoveredShapes: res.stats.uniqueShapes,
         recoveredIsLowerBound: res.stats.truncated,
         payload: { pinnedComponentToUnpin: compId },
@@ -262,5 +306,8 @@ export function explainClashes(
   const releaseAll = suggestions.find((s) => s.kind === 'unpin-all');
   if (releaseAll && !top.includes(releaseAll)) top[top.length - 1] = releaseAll;
 
-  return { zeroDomainComponents, suggestions: top };
+  // An empty domain already has its own reason, so overlaps would only distract from it
+  const conflicts = zeroDomainComponents.length > 0 ? [] : describeConflicts(domains);
+
+  return { zeroDomainComponents, conflicts, suggestions: top };
 }

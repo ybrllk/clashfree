@@ -29,11 +29,16 @@
   --text-secondary: #475569;
   --text-muted: #64748b;
 
-  --accent: #007aff;
-  --accent-hover: #0066d6;
+  /* iOS blue, deepened just enough to pass 4.5:1 as text. --*-fill sit behind white text. */
+  --accent: #006edb;
+  --accent-hover: #0060c0;
+  --accent-fill: #006edb;
   --accent-fg: #ffffff;
+  --success-fill: #1f7a36;
+  --danger-fill: #d70015;
+  --badge-on-fill: rgba(0, 0, 0, 0.22);
 
-  --success: #248a3d;
+  --success: #1f7a36;
   --success-bg: rgba(52, 199, 89, 0.18);
   --warning: #b25000;
   --warning-bg: rgba(255, 149, 0, 0.18);
@@ -66,15 +71,15 @@ html.dark {
   --text-secondary: #cbd5e1;
   --text-muted: #94a3b8;
 
-  --accent: #0a84ff;
-  --accent-hover: #3399ff;
+  --accent: #409cff;
+  --accent-hover: #66b0ff;
   --accent-fg: #ffffff;
 
   --success: #30d158;
   --success-bg: rgba(48, 209, 88, 0.22);
   --warning: #ff9f0a;
   --warning-bg: rgba(255, 159, 10, 0.22);
-  --danger: #ff453a;
+  --danger: #ff6961;
   --danger-bg: rgba(255, 69, 58, 0.22);
 }
 
@@ -138,6 +143,14 @@ body {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Finger-sized buttons on phones and tablets; compact ones with a mouse */
+@media (pointer: coarse), (max-width: 639px) {
+  .tap {
+    min-height: 40px;
+    min-width: 40px;
+  }
 }
 
 .modal-scrim {

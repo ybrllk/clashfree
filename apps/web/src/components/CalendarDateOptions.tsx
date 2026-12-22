@@ -53,7 +53,7 @@ export function CalendarDateOptions({ timetable }: { timetable: GroupedTimetable
               className="px-3 py-1.5 rounded-full font-semibold cursor-pointer"
               style={
                 preset?.id === p.id
-                  ? { background: 'var(--accent)', color: 'var(--accent-fg)' }
+                  ? { background: 'var(--accent-fill)', color: 'var(--accent-fg)' }
                   : { background: 'var(--glass-bg)', color: 'var(--text-secondary)' }
               }
             >
