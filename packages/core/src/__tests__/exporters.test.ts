@@ -46,12 +46,12 @@ describe('exporters, URL codec, and manual course builder', () => {
     expect(ics).toContain('SUMMARY:UCCD2044');
   });
 
-  it('generates RFC 5545 .ics calendar with accurate week-1 start date and RDATEs', () => {
+  it('generates RFC 5545 .ics calendar with accurate week-1 start date and weekly recurrence', () => {
     const ics = generateIcsCalendar(best, '2027-01-18', 'UTAR Jan 2027');
     expect(ics).toContain('BEGIN:VCALENDAR');
     expect(ics).toContain('END:VCALENDAR');
     expect(ics).toContain('X-WR-CALNAME:UTAR Jan 2027');
-    expect(ics).toContain('RDATE;VALUE=DATE-TIME:');
+    expect(ics).toMatch(/RRULE:FREQ=WEEKLY;INTERVAL=\d;COUNT=\d+/);
     expect(ics).toContain('SUMMARY:UCCD2044');
   });
 

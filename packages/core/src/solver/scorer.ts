@@ -1,6 +1,7 @@
 import { SLOT_MINUTES } from '../bitmask.js';
 import type {
   DayIndex,
+  FriendSlotSummary,
   FriendTimetable,
   ScoreBreakdown,
   SlotOption,
@@ -56,9 +57,26 @@ export const PREFERENCE_PRESETS: readonly PreferencePreset[] = [
 ];
 
 // Lunch window: 12:00 (slot 10) to 14:00 (slot 14) => 4 x 30-min ticks
-const LUNCH_START_SLOT = 10;
+export const LUNCH_START_SLOT = 10;
 const LUNCH_END_SLOT = 14;
 const REQUIRED_FREE_LUNCH_TICKS = 2; // At least 1 continuous hour free between 12:00 and 14:00
+
+/** True when a friend attends the same class: same group, or same course/type at the same time and weeks. */
+export function sharesFriendSlot(mine: SlotOption, theirs: FriendSlotSummary): boolean {
+  if (mine.courseCode !== theirs.courseCode || mine.type !== theirs.type) return false;
+  return (
+    mine.group === theirs.group ||
+    mine.meetings.some((mm) =>
+      theirs.meetings.some(
+        (fm) =>
+          mm.day === fm.day &&
+          mm.startSlot === fm.startSlot &&
+          mm.endSlot === fm.endSlot &&
+          (mm.weekMask & fm.weekMask) !== 0
+      )
+    )
+  );
+}
 
 /**
  * Score a valid candidate timetable (all SlotOptions already confirmed clash-free).
@@ -142,18 +160,7 @@ export function scoreTimetable(
         );
         if (matchingMine) {
           possibleSharedSlots++;
-          const sameSchedule =
-            matchingMine.group === fs.group ||
-            matchingMine.meetings.some((mm) =>
-              fs.meetings.some(
-                (fm) =>
-                  mm.day === fm.day &&
-                  mm.startSlot === fm.startSlot &&
-                  mm.endSlot === fm.endSlot &&
-                  (mm.weekMask & fm.weekMask) !== 0
-              )
-            );
-          if (sameSchedule) sharedFriendSlots++;
+          if (sharesFriendSlot(matchingMine, fs)) sharedFriendSlots++;
         }
         for (const fm of fs.meetings) {
           for (let t = fm.startSlot; t < fm.endSlot; t++) {

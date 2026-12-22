@@ -85,6 +85,10 @@ export interface SolverConstraints {
   topK?: number;
   /** Hard node budget to keep solve interactive (default 250000) */
   maxNodes?: number;
+  /** Skip the guided pass when plans were already found (used by quick "would this help?" probes) */
+  probeOnly?: boolean;
+  /** ComponentIds already registered on UnitReg: never suggested as something to give up */
+  registeredComponents?: string[];
 }
 
 export interface ScoreBreakdown {
@@ -127,6 +131,7 @@ export interface SolveStats {
   nodesVisited: number;
   cartesianEstimate: number;
   solveMs: number;
+  /** The search space was too large to enumerate: counts are lower bounds and plans come from a guided search */
   truncated: boolean;
   mrvOrder: MrvStepInfo[];
 }
@@ -141,6 +146,8 @@ export type RelaxationKind =
   | 'unblock-window'
   | 'restore-full'
   | 'unpin-slot'
+  | 'unpin-all'
+  | 'allow-day'
   | 'drop-course';
 
 export interface RelaxationSuggestion {
@@ -149,11 +156,15 @@ export interface RelaxationSuggestion {
   label: string;
   detail: string;
   recoveredShapes: number;
+  /** More plans exist than were counted */
+  recoveredIsLowerBound?: boolean;
   /** Action payload consumed by UI to apply the 1-click fix */
   payload: {
     blockedCellsToRemove?: string[];
     fullSlotToRestore?: string;
     pinnedComponentToUnpin?: string;
+    pinnedComponentsToUnpin?: string[];
+    onlineOnlyDayToAllow?: DayIndex;
     courseCodeToDrop?: string;
   };
 }

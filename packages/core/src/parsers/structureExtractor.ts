@@ -21,6 +21,7 @@ const EXACT_CODE_REGEX = /\b([A-Z]{2,5}\d{3,5}[A-Z]?)\b/g;
 const FUZZY_TOKEN_REGEX = /\b([A-Z0-9]{6,9})\b/g;
 const SEMESTER_HEADER_REGEX =
   /(?:Year\s*\d\s*(?:Trimester|Tri|Semester|Sem|Term)\s*\d|Y\d\s*[TS]\d|Trimester\s*\d|Semester\s*\d|Long\s*Trimester|Short\s*Trimester)/i;
+const YEAR_HEADER_REGEX = /^Year\s*(\d)\b/i;
 const ELECTIVE_HINT_REGEX = /\b(?:elective|choose\s+\d|select\s+(?:one|any|\d)|optional)\b/i;
 
 /**
@@ -105,6 +106,7 @@ function findBestCatalogFuzzyMatch(token: string, catalog: Course[]): Course | n
 
   let best: Course | null = null;
   let bestDist = Infinity;
+  let tied = false;
 
   for (const course of catalog) {
     if (Math.abs(course.code.length - upper.length) > 1) continue;
@@ -115,11 +117,20 @@ function findBestCatalogFuzzyMatch(token: string, catalog: Course[]): Course | n
     if (dist < bestDist) {
       bestDist = dist;
       best = course;
+      tied = false;
+    } else if (dist === bestDist) {
+      tied = true;
     }
   }
 
-  // Allow up to ~1.3 weighted OCR distance (e.g., 1 normal typo or multiple O/0/5/S swaps)
-  return bestDist <= 1.35 ? best : null;
+  // Only look-alike swaps (O/0, 5/S, U/V …) count as OCR damage. A plain different digit is a
+  // different course: UECS2083 must never be "repaired" into UECS2053.
+  return bestDist < 1 && !tied ? best : null;
+}
+
+/** Joins codes that PDF text runs split in two ("UCCD 2044"), for UTAR-style prefixes only. */
+function joinSplitCodes(line: string): string {
+  return line.replace(/\b(U[A-Z]{3}|F[A-Z]{3}|MPU)[\s-]+(\d{4,5})\b/g, '$1$2');
 }
 
 /**
@@ -140,15 +151,21 @@ export function extractCoursesFromStructureText(
   const semesterSet = new Set<string>();
 
   let currentSemester: string | undefined;
+  let currentYear: string | undefined;
   let inElectiveSection = false;
 
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
 
+    const yearMatch = line.match(YEAR_HEADER_REGEX);
+    if (yearMatch) currentYear = `Year ${yearMatch[1]}`;
+
     const semMatch = line.match(SEMESTER_HEADER_REGEX);
     if (semMatch) {
-      currentSemester = semMatch[0].replace(/\s+/g, ' ').trim();
+      const label = semMatch[0].replace(/\s+/g, ' ').trim();
+      // "Year 2" on its own line, then "Trimester 1": keep them apart from Year 1's Trimester 1
+      currentSemester = currentYear && !/^Y/i.test(label) ? `${currentYear} ${label}` : label;
       semesterSet.add(currentSemester);
       inElectiveSection = false;
     }
@@ -158,7 +175,7 @@ export function extractCoursesFromStructureText(
     }
 
     const lineHasElective = inElectiveSection || ELECTIVE_HINT_REGEX.test(line);
-    const upperLine = line.toUpperCase();
+    const upperLine = joinSplitCodes(line.toUpperCase());
 
     // 1. Exact standard course code matches first
     const matchedTokensOnLine = new Set<string>();
@@ -197,7 +214,7 @@ export function extractCoursesFromStructureText(
               isElectiveHint: lineHasElective,
             });
           }
-        } else if (!matchesByCode.has(code)) {
+        } else if (!matchesByCode.has(code) && /^[A-Z]{3,5}\d{4,5}[A-Z]?$/.test(code)) {
           // Valid-looking course code not present in the currently loaded catalog
           matchesByCode.set(code, {
             code,
