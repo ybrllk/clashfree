@@ -73,8 +73,9 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
 
   return (
     <div className="space-y-3 text-xs">
-      <ol className="list-decimal pl-4 space-y-2">
-        <li>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="px-3 py-2 rounded-xl font-medium" style={{ background: 'var(--pill-bg)' }}>
+          <span className="font-bold" style={{ color: 'var(--accent)' }}>1.</span>{' '}
           <a
             id="link-open-unitreg"
             href={UNITREG_URL}
@@ -83,34 +84,25 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
             className="font-bold underline inline-flex items-center gap-1"
             style={{ color: 'var(--accent)' }}
           >
-            Open UTAR UnitReg <ExternalLink className="w-3 h-3" />
-          </a>
-          , log in there, and go to <strong>Course Timetable Preview</strong>.
-        </li>
-        <li>
+            UnitReg <ExternalLink className="w-3 h-3" />
+          </a>{' '}
+          → Timetable Preview
+        </div>
+        <div className="px-3 py-2 rounded-xl font-medium" style={{ background: 'var(--pill-bg)' }}>
+          <span className="font-bold" style={{ color: 'var(--accent)' }}>2.</span>{' '}
           {IS_TOUCH ? (
-            <>
-              On that page, press and hold any word, tap <strong>Select all</strong>, then <strong>Copy</strong>.
-            </>
+            <>Select All &amp; Copy</>
           ) : (
             <>
-              On that page, press <Key>{`${MOD} + A`}</Key> then <Key>{`${MOD} + C`}</Key> to copy everything.
+              <Key>{`${MOD} + A`}</Key> then <Key>{`${MOD} + C`}</Key>
             </>
           )}
-        </li>
-        <li>
-          {IS_TOUCH ? (
-            <>
-              Come back here, press and hold the box below, and tap <strong>Paste</strong>.
-            </>
-          ) : (
-            <>
-              Come back here and press <Key>{`${MOD} + V`}</Key>.
-            </>
-          )}{' '}
-          If UnitReg shows more than one page, do the same for each page.
-        </li>
-      </ol>
+        </div>
+        <div className="px-3 py-2 rounded-xl font-medium" style={{ background: 'var(--pill-bg)' }}>
+          <span className="font-bold" style={{ color: 'var(--accent)' }}>3.</span>{' '}
+          {IS_TOUCH ? <>Paste each page below</> : <><Key>{`${MOD} + V`}</Key> each page</>}
+        </div>
+      </div>
 
       <div className="relative">
         <textarea
@@ -131,7 +123,7 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
           style={{ color: 'var(--text-secondary)' }}
         >
           <ClipboardPaste className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-          <span>{pages.length > 0 ? 'Paste the next page here' : 'Paste here'}</span>
+          <span>{pages.length > 0 ? 'Paste next page' : 'Paste UnitReg page here'}</span>
         </div>
       </div>
 
@@ -146,16 +138,11 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
           <div id="paste-summary" className="p-3 rounded-2xl space-y-1" style={{ background: 'var(--success-bg)' }}>
             <div className="font-bold inline-flex items-center gap-1.5" style={{ color: 'var(--success)' }}>
               <CheckCircle2 className="w-4 h-4" />
-              {courseCount} course{courseCount === 1 ? '' : 's'} from {pages.length} page{pages.length === 1 ? '' : 's'}
+              {courseCount} course{courseCount === 1 ? '' : 's'} · {pages.length}/{Math.max(pages.length, summary.totalPages)} page{Math.max(pages.length, summary.totalPages) === 1 ? '' : 's'}
             </div>
-            <p>
-              {notice?.ok && `${notice.text} `}
-              {pagesLeft > 0
-                ? `UnitReg shows ${summary.totalPages} pages, so ${pagesLeft} more to copy.`
-                : summary.totalPages > 1
-                  ? "That's every page UnitReg lists here."
-                  : 'If UnitReg has another page, paste it too.'}
-            </p>
+            {pagesLeft > 0 && (
+              <p>{pagesLeft} more page{pagesLeft === 1 ? '' : 's'} to paste</p>
+            )}
           </div>
         )}
       </div>
@@ -185,7 +172,7 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
                 className="accent-[var(--accent)]"
               />
               <span style={{ color: 'var(--text-secondary)' }}>
-                Also keep the {loadedCourseCount} course{loadedCourseCount === 1 ? '' : 's'} loaded earlier
+                Keep {loadedCourseCount} loaded course{loadedCourseCount === 1 ? '' : 's'}
               </span>
             </label>
           ) : (
@@ -198,12 +185,10 @@ export function PasteTimetablePanel({ loadedCourseCount, onImport }: PasteTimeta
             className="px-4 py-2 rounded-full font-semibold cursor-pointer"
             style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
-            Use {courseCount === 1 ? 'This Course' : `These ${courseCount} Courses`}
+            Import {courseCount} Course{courseCount === 1 ? '' : 's'}
           </button>
         </div>
       )}
-
-      <p style={{ color: 'var(--text-muted)' }}>Your copy is read on this device only and is never uploaded.</p>
     </div>
   );
 }

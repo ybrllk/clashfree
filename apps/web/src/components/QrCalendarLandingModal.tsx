@@ -40,17 +40,13 @@ export function QrCalendarLandingModal() {
           <div>
             <h2 className="text-sm font-bold tracking-tight">Add Timetable to Calendar</h2>
             <div style={{ color: 'var(--text-secondary)' }}>
-              {friend.slots.length} classes · Week 1 starts {startDate}
-              {skipHolidays && ' · public holidays skipped'}
+              {friend.slots.length} classes · W1 {startDate}
+              {skipHolidays && ' · holidays skipped'}
             </div>
           </div>
         </div>
       }
     >
-        <p style={{ color: 'var(--text-secondary)' }}>
-          Tap below to download the <code className="font-mono">.ics</code> file and import all classes (with exact odd/even weeks) straight into <strong>Apple Calendar</strong>, <strong>Google Calendar</strong>, or <strong>Outlook</strong>.
-        </p>
-
         <div className="space-y-2">
           <button
             id="btn-qr-download-ics"
@@ -60,7 +56,7 @@ export function QrCalendarLandingModal() {
             style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
             <Download className="w-4 h-4" />
-            <span>Download &amp; Add to Calendar (.ics)</span>
+            <span>Add to Calendar (.ics)</span>
           </button>
 
           <button
@@ -74,7 +70,7 @@ export function QrCalendarLandingModal() {
             className="glass-pill w-full py-2 rounded-full font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Overlay on My ClashFree Grid Instead</span>
+            <span>Overlay on Grid</span>
           </button>
         </div>
     </ModalShell>

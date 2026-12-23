@@ -23,7 +23,7 @@ export function ClashExplainerBanner() {
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--danger)' }} />
           <span className="text-sm font-bold" style={{ color: 'var(--danger)' }}>
-            No clash-free timetable fits
+            0 Valid Timetables
           </span>
         </div>
         <button
@@ -33,16 +33,21 @@ export function ClashExplainerBanner() {
           className="tap glass-pill px-3 py-1 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
-          <span>Clear all filters</span>
+          <span>Reset filters</span>
         </button>
       </div>
 
       {explanation.zeroDomainComponents.length > 0 && (
-        <div className="space-y-1 text-xs">
+        <div className="flex flex-wrap gap-1.5 text-xs">
           {explanation.zeroDomainComponents.map((z) => (
-            <div key={z.componentId} style={{ color: 'var(--text-primary)' }}>
-              <strong>{describeComponentId(z.componentId)}:</strong> {z.reason}
-            </div>
+            <span
+              key={z.componentId}
+              className="px-2.5 py-1 rounded-full font-medium"
+              style={{ background: 'var(--glass-bg)', color: 'var(--text-primary)' }}
+              title={z.reason}
+            >
+              <strong>{describeComponentId(z.componentId)}</strong> · {z.reason}
+            </span>
           ))}
         </div>
       )}
@@ -55,11 +60,11 @@ export function ClashExplainerBanner() {
         </div>
       )}
 
-      {explanation.suggestions.length > 0 ? (
+      {explanation.suggestions.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
             <Wand2 className="w-3.5 h-3.5" />
-            <span>Tap one fix to get timetables back:</span>
+            <span>Quick Fixes</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {explanation.suggestions.map((sug) => (
@@ -75,16 +80,11 @@ export function ClashExplainerBanner() {
                 style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                 title={sug.detail}
               >
-                {sug.label} ({sug.recoveredShapes.toLocaleString()}
-                {sug.recoveredIsLowerBound ? '+' : ''} {sug.recoveredShapes === 1 ? 'plan' : 'plans'})
+                {sug.label} (+{sug.recoveredShapes.toLocaleString()}{sug.recoveredIsLowerBound ? '+' : ''})
               </button>
             ))}
           </div>
         </div>
-      ) : (
-        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-          No single change is enough. Clear all filters, or untick a course.
-        </p>
       )}
     </div>
   );

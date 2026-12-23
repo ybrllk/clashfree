@@ -12,9 +12,7 @@ export function DemoNotice({ onOpenImport }: { onOpenImport: () => void }) {
     >
       <span className="inline-flex items-center gap-2">
         <Info className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-        <span>
-          <strong>These are sample classes.</strong> Load your real UTAR courses before you plan or register.
-        </span>
+        <span className="font-semibold">Sample catalog</span>
       </span>
       <button
         id="btn-demo-load-real"

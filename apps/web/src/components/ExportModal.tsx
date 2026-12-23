@@ -142,11 +142,11 @@ export function ExportModal({ onClose }: ExportModalProps) {
           <>
             <div className="glass-pill p-1 rounded-full inline-flex items-center gap-1 flex-wrap">
               {[
-                { id: 'png' as const, label: 'PNG Wallpaper', icon: ImageIcon },
-                { id: 'ics' as const, label: 'Calendar (.ics)', icon: Calendar },
+                { id: 'png' as const, label: 'Wallpaper', icon: ImageIcon },
+                { id: 'ics' as const, label: '.ics', icon: Calendar },
                 { id: 'qr' as const, label: 'QR Code', icon: QrCode },
                 { id: 'checklist' as const, label: 'Checklist', icon: FileText },
-                { id: 'share' as const, label: 'Share URL', icon: Link2 },
+                { id: 'share' as const, label: 'Link', icon: Link2 },
               ].map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -236,11 +236,6 @@ export function ExportModal({ onClose }: ExportModalProps) {
             {/* ICS CALENDAR */}
             {tab === 'ics' && (
               <div className="space-y-3 text-xs">
-                <p style={{ color: 'var(--text-secondary)' }}>
-                  Works with <strong>Google Calendar</strong>, <strong>Apple Calendar</strong> and <strong>Outlook</strong>.
-                  Odd/even weeks and half-trimester classes land on the right dates.
-                </p>
-
                 <CalendarDateOptions timetable={activeTT} />
 
                 <div className="flex justify-end">
@@ -253,7 +248,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>Download .ics File</span>
+                    <span>Download .ics</span>
                   </button>
                 </div>
               </div>
@@ -275,7 +270,7 @@ export function ExportModal({ onClose }: ExportModalProps) {
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      Add to my phone
+                      Calendar (.ics)
                     </button>
                     <button
                       id="qr-mode-friend"
@@ -288,10 +283,9 @@ export function ExportModal({ onClose }: ExportModalProps) {
                           : { color: 'var(--text-secondary)' }
                       }
                     >
-                      Share with a friend
+                      Friend Overlay
                     </button>
                   </div>
-
                 </div>
 
                 {qrMode === 'ics' && <CalendarDateOptions timetable={activeTT} />}
@@ -304,8 +298,8 @@ export function ExportModal({ onClose }: ExportModalProps) {
                     <canvas ref={qrCanvasRef} id="clashfree-qr-canvas" className="block" />
                     <span className="text-[11px] font-semibold" style={{ color: '#475569' }}>
                       {qrMode === 'ics'
-                        ? `Scan with your phone to add your classes (Week 1: ${week1Monday})`
-                        : 'Your friend scans this to see your classes on their timetable'}
+                        ? `Scan → Add .ics (W1: ${week1Monday})`
+                        : 'Scan → Friend Overlay'}
                     </span>
                   </div>
                 </div>
@@ -387,9 +381,6 @@ export function ExportModal({ onClose }: ExportModalProps) {
             {/* SHARE URL */}
             {tab === 'share' && (
               <div className="space-y-3 text-xs">
-                <p style={{ color: 'var(--text-secondary)' }}>
-                  Your whole timetable is inside this link, and nothing is uploaded. When a friend opens it, your classes appear on their timetable.
-                </p>
                 <div className="flex gap-2">
                   <input
                     type="text"

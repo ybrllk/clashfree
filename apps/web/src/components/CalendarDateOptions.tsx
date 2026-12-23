@@ -108,9 +108,6 @@ export function CalendarDateOptions({ timetable }: { timetable: GroupedTimetable
               ))}
             </ul>
           )}
-          <p className="pl-6" style={{ color: 'var(--text-muted)' }}>
-            Replacement classes are set by your lecturers, so check for those separately.
-          </p>
         </div>
       )}
     </div>

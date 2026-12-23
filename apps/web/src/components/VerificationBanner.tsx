@@ -27,7 +27,7 @@ export function VerificationBanner() {
             <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--success)' }} />
           )}
           <span style={{ color: hasIssues ? 'var(--warning)' : 'var(--success)' }}>
-            UnitReg Sync Verified · {report.totalVerifiedCourses} offered courses loaded
+            UnitReg Verified · {report.totalVerifiedCourses} courses
           </span>
         </div>
         <button
@@ -40,16 +40,27 @@ export function VerificationBanner() {
         </button>
       </div>
 
-      {report.confirmedSelectedCodes.length > 0 && (
-        <div style={{ color: 'var(--text-primary)' }}>
-          <strong>Confirmed offered:</strong> {report.confirmedSelectedCodes.join(', ')}
-        </div>
-      )}
-
-      {report.missingSelectedCodes.length > 0 && (
-        <div style={{ color: 'var(--danger)' }}>
-          <strong>Not offered in your UnitReg preview (deselected):</strong>{' '}
-          {report.missingSelectedCodes.join(', ')}
+      {(report.confirmedSelectedCodes.length > 0 || report.missingSelectedCodes.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {report.confirmedSelectedCodes.map((code) => (
+            <span
+              key={code}
+              className="px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold"
+              style={{ background: 'var(--glass-bg)', color: 'var(--success)' }}
+            >
+              ✓ {code}
+            </span>
+          ))}
+          {report.missingSelectedCodes.map((code) => (
+            <span
+              key={code}
+              className="px-2 py-0.5 rounded-full font-mono text-[11px] font-semibold"
+              style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}
+              title="Not offered in UnitReg"
+            >
+              ✕ {code}
+            </span>
+          ))}
         </div>
       )}
 

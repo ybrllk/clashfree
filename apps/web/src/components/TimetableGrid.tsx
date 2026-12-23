@@ -31,7 +31,8 @@ import { getCourseColor, getFriendColor } from '../styles/colors';
 import { ClashExplainerBanner } from './ClashExplainerBanner';
 import { VerificationBanner } from './VerificationBanner';
 
-const ROW_HEIGHT_PX = 28; // Height per 30-min tick
+const DAY_ROW_HEIGHT_PX = 92;
+const LANE_MIN_HEIGHT_PX = 54;
 
 interface GridEventBlock {
   slot: SlotOption;
@@ -50,10 +51,13 @@ interface GhostBlock {
   laneCount: number;
 }
 
-/** Pixel position of a class inside its day column */
-function blockBox(meeting: Meeting, startTick: number): { top: number; height: number } {
+/** Horizontal left/width percentage of a class inside its day timeline */
+function horizontalSpan(meeting: Meeting, startTick: number, totalTicks: number): { leftPct: number; widthPct: number } {
   const { startSlot, endSlot } = gridSpan(meeting);
-  return { top: (startSlot - startTick) * ROW_HEIGHT_PX + 2, height: (endSlot - startSlot) * ROW_HEIGHT_PX - 4 };
+  return {
+    leftPct: ((startSlot - startTick) / totalTicks) * 100,
+    widthPct: ((endSlot - startSlot) / totalTicks) * 100,
+  };
 }
 
 function allCellsOfDay(day: number): string[] {
@@ -66,7 +70,6 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
   const timetables = usePlannerStore((s) => s.timetables);
   const selectedPlanIndex = usePlannerStore((s) => s.selectedPlanIndex);
   const stepPlan = usePlannerStore((s) => s.stepPlan);
-  const stats = usePlannerStore((s) => s.stats);
   const solving = usePlannerStore((s) => s.solving);
   const blockedCells = usePlannerStore((s) => s.blockedCells);
   const setBlockedCellsBatch = usePlannerStore((s) => s.setBlockedCellsBatch);
@@ -332,7 +335,7 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                 className="px-2.5 py-1 rounded-full font-semibold tabular-nums"
                 style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
               >
-                {activeTimetable.score.total} pts · {activeTimetable.score.physicalDayCount} Campus Days
+                {activeTimetable.score.physicalDayCount} Campus Days
               </span>
               {activeTimetable.score.freeDays.length > 0 && (
                 <span
@@ -340,15 +343,6 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
                   style={{ background: 'var(--pill-bg)', color: 'var(--text-secondary)' }}
                 >
                   Free: {activeTimetable.score.freeDays.map((d) => DAY_NAMES[d]).join(', ')}
-                </span>
-              )}
-              {activeTimetable.comboCount > 1 && (
-                <span
-                  className="px-2.5 py-1 rounded-full font-medium"
-                  style={{ background: 'var(--pill-bg)', color: 'var(--text-secondary)' }}
-                  title="Equivalent slot groups sharing identical times are grouped here as backup bidding options"
-                >
-                  {activeTimetable.comboCount} backup combos
                 </span>
               )}
             </div>
@@ -419,25 +413,6 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
 
       {/* Clash Explainer Banner (only when 0 timetables match) */}
       <ClashExplainerBanner />
-
-      {/* Helper Hint Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-        <span className="hidden sm:inline">
-          Drag empty cells to block hours · Click a day name to block the whole day · Click a class to pin, swap or mark it full
-        </span>
-        <span className="sm:hidden">Tap a class for options · Tap empty cells or a day name to block time</span>
-        {stats && stats.rawCombinations > 0 && (
-          <span
-            className="tabular-nums"
-            title={`${stats.rawCombinations.toLocaleString()} slot combinations, grouped by identical class times`}
-          >
-            {stats.truncated
-              ? `Best picks from over ${stats.uniqueShapes.toLocaleString()} timetables`
-              : `${stats.uniqueShapes.toLocaleString()} possible ${stats.uniqueShapes === 1 ? 'timetable' : 'timetables'}`}
-            <span className="hidden sm:inline"> · ← / → to browse</span>
-          </span>
-        )}
-      </div>
 
       {/* Selected Slot Inspector Action Bar */}
       {selectedSlot && activeTimetable && (
@@ -552,324 +527,325 @@ export function TimetableGrid({ onOpenImport }: { onOpenImport: () => void }) {
       {/* Empty state */}
       {selectedCourseCodes.length === 0 && (
         <div id="grid-empty-state" className="rounded-3xl p-6 text-center space-y-3" style={{ background: 'var(--glass-bg-strong)' }}>
-          <div className="text-sm font-bold">Pick your courses to see timetables</div>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Tick the courses you&apos;re taking in the Courses list. Every timetable shown is free of clashes.
-          </p>
+          <div className="text-sm font-bold">Select courses to generate timetables</div>
           <button
             type="button"
             onClick={onOpenImport}
             className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer"
             style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
           >
-            My courses aren&apos;t listed
+            Import Courses
           </button>
         </div>
       )}
 
-      {/* Main Weekly Grid */}
+      {/* Main Horizontal Weekly Grid (Days as Rows, Time Left-to-Right) */}
       <div className="overflow-x-auto">
         <div
-          className="min-w-[620px] rounded-2xl overflow-hidden border select-none"
+          className="min-w-[780px] rounded-2xl overflow-hidden border select-none"
           style={{
             background: 'var(--glass-bg-subtle)',
             borderColor: 'var(--glass-hairline)',
           }}
         >
-          {/* Day Headers */}
+          {/* Top Time Axis */}
           <div
-            className="grid border-b text-xs font-bold"
+            className="grid border-b text-[11px] font-mono"
             style={{
-              gridTemplateColumns: `60px repeat(${numDays}, minmax(0, 1fr))`,
+              gridTemplateColumns: `68px repeat(${totalTicks}, minmax(0, 1fr))`,
               borderColor: 'var(--glass-hairline)',
               background: 'var(--glass-bg)',
+              color: 'var(--text-muted)',
             }}
           >
-            <div className="py-2.5 text-center font-mono" style={{ color: 'var(--text-muted)' }}>
-              Time
+            <div className="py-2.5 text-center font-sans text-xs font-bold">
+              Day
             </div>
-            {Array.from({ length: numDays }, (_, d) => {
-              const isFreeDay = activeTimetable?.score.freeDays.includes(d as DayIndex);
-              const isDayBlocked = allCellsOfDay(d).every((c) => blockedSet.has(c));
+            {Array.from({ length: totalTicks / 2 }, (_, hIdx) => {
+              const tick = startTick + hIdx * 2;
               return (
-                <button
-                  key={d}
-                  id={`day-header-${d}`}
-                  type="button"
-                  aria-pressed={isDayBlocked}
-                  title={isDayBlocked ? `Unblock ${DAY_NAMES[d]}` : `Block all of ${DAY_NAMES[d]}`}
-                  onClick={() => toggleDay(d)}
-                  className="tap py-2.5 text-center border-l flex items-center justify-center gap-1.5 cursor-pointer hover:bg-[var(--pill-hover)]"
-                  style={{ borderColor: 'var(--glass-hairline)', color: isDayBlocked ? 'var(--danger)' : undefined }}
+                <div
+                  key={tick}
+                  className="py-2.5 pl-1.5 border-l tabular-nums truncate"
+                  style={{
+                    gridColumn: 'span 2',
+                    borderColor: 'var(--glass-hairline)',
+                  }}
                 >
-                  <span>{DAY_NAMES[d]}</span>
-                  {isFreeDay && (
-                    <span
-                      className="px-1.5 py-0.2 rounded-full text-[11px] font-semibold"
-                      style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
-                    >
-                      Free
-                    </span>
-                  )}
-                </button>
+                  {formatSlotTime(tick)}
+                </div>
               );
             })}
           </div>
 
-          {/* Grid Body */}
-          <div
-            className="grid relative"
-            style={{
-              gridTemplateColumns: `60px repeat(${numDays}, minmax(0, 1fr))`,
-              height: `${totalTicks * ROW_HEIGHT_PX}px`,
-            }}
-          >
-            {/* Left Time Axis */}
-            <div className="relative" style={{ background: 'var(--glass-bg-subtle)' }}>
-              {Array.from({ length: totalTicks }, (_, i) => {
-                const tick = startTick + i;
-                const isHour = tick % 2 === 0;
-                return (
-                  <div
-                    key={tick}
-                    className="flex items-start justify-end pr-2 text-[11px] font-mono tabular-nums"
+          {/* Horizontal Day Rows */}
+          <div className="divide-y" style={{ borderColor: 'var(--glass-hairline)' }}>
+            {Array.from({ length: numDays }, (_, day) => {
+              const isFreeDay = activeTimetable?.score.freeDays.includes(day as DayIndex);
+              const isDayBlocked = allCellsOfDay(day).every((c) => blockedSet.has(c));
+              const dayBlocks = blocksByDay[day]!;
+              const maxLanes = dayBlocks.reduce((m, b) => Math.max(m, b.laneCount), 1);
+              const rowHeight = Math.max(DAY_ROW_HEIGHT_PX, maxLanes * LANE_MIN_HEIGHT_PX);
+
+              return (
+                <div
+                  key={day}
+                  className="grid"
+                  style={{
+                    gridTemplateColumns: `68px minmax(0, 1fr)`,
+                    height: `${rowHeight}px`,
+                    borderColor: 'var(--glass-hairline)',
+                  }}
+                >
+                  {/* Left Day Button (click to block/unblock whole day) */}
+                  <button
+                    id={`day-header-${day}`}
+                    type="button"
+                    aria-pressed={isDayBlocked}
+                    title={isDayBlocked ? `Unblock ${DAY_NAMES[day]}` : `Block all of ${DAY_NAMES[day]}`}
+                    onClick={() => toggleDay(day)}
+                    className="tap border-r flex flex-col items-center justify-center gap-1 px-1 cursor-pointer hover:bg-[var(--pill-hover)]"
                     style={{
-                      height: `${ROW_HEIGHT_PX}px`,
-                      color: 'var(--text-muted)',
-                      borderTop: isHour && i > 0 ? '1px solid var(--glass-hairline)' : undefined,
+                      borderColor: 'var(--glass-hairline)',
+                      background: 'var(--glass-bg-subtle)',
+                      color: isDayBlocked ? 'var(--danger)' : undefined,
                     }}
                   >
-                    {isHour ? <span className="mt-0.5">{formatSlotTime(tick)}</span> : null}
-                  </div>
-                );
-              })}
-            </div>
+                    <span className="text-xs font-bold">{DAY_NAMES[day]}</span>
+                    {isFreeDay && (
+                      <span
+                        className="px-1.5 py-0.2 rounded-full text-[10px] font-semibold"
+                        style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
+                      >
+                        Free
+                      </span>
+                    )}
+                  </button>
 
-            {/* Day Columns */}
-            {Array.from({ length: numDays }, (_, day) => (
-              <div
-                key={day}
-                className="relative border-l"
-                style={{ borderColor: 'var(--glass-hairline)' }}
-              >
-                {/* Interactive 30-min Background Cells (Drag-to-Block) */}
-                {Array.from({ length: totalTicks }, (_, i) => {
-                  const tick = startTick + i;
-                  const cellKey = `${day}-${tick}`;
-                  const isBlocked = isCellVisuallyBlocked(cellKey);
-                  const isHour = tick % 2 === 0;
-                  const isLunch = tick >= 10 && tick < 14;
-
-                  return (
+                  {/* Horizontal Timeline Area */}
+                  <div className="relative h-full">
+                    {/* Interactive 30-min Background Cells (Drag-to-Block on desktop, Tap on touch) */}
                     <div
-                      key={cellKey}
-                      data-cell-key={cellKey}
-                      onPointerDown={(e) => {
-                        lastPointerTypeRef.current = e.pointerType;
-                        if (e.pointerType === 'touch' || e.button !== 0) return;
-                        e.preventDefault();
-                        startDragCell(cellKey);
-                      }}
-                      onClick={() => {
-                        if (lastPointerTypeRef.current === 'touch') {
-                          setBlockedCellsBatch([cellKey], !blockedSet.has(cellKey));
-                        }
-                      }}
-                      onPointerEnter={() => enterDragCell(cellKey)}
-                      className="w-full cursor-crosshair transition-colors"
-                      style={{
-                        height: `${ROW_HEIGHT_PX}px`,
-                        borderTop:
-                          i > 0
-                            ? isHour
-                              ? '1px solid var(--glass-hairline)'
-                              : '1px dashed color-mix(in srgb, var(--glass-hairline) 55%, transparent)'
-                            : undefined,
-                        background: isBlocked
-                          ? 'var(--danger-bg)'
-                          : isLunch
-                            ? 'color-mix(in srgb, var(--success-bg) 25%, transparent)'
-                            : 'transparent',
-                      }}
-                      title={`Drag to block ${DAY_NAMES[day]} ${formatSlotTime(tick)}`}
+                      className="grid h-full"
+                      style={{ gridTemplateColumns: `repeat(${totalTicks}, minmax(0, 1fr))` }}
                     >
-                      {isBlocked && isHour && (
-                        <span
-                          className="text-[10px] font-semibold px-1.5 select-none pointer-events-none"
-                          style={{ color: 'var(--danger)' }}
-                        >
-                          Blocked
-                        </span>
-                      )}
+                      {Array.from({ length: totalTicks }, (_, i) => {
+                        const tick = startTick + i;
+                        const cellKey = `${day}-${tick}`;
+                        const isBlocked = isCellVisuallyBlocked(cellKey);
+                        const isHour = tick % 2 === 0;
+                        const isLunch = tick >= 10 && tick < 14;
+
+                        return (
+                          <div
+                            key={cellKey}
+                            data-cell-key={cellKey}
+                            onPointerDown={(e) => {
+                              lastPointerTypeRef.current = e.pointerType;
+                              if (e.pointerType === 'touch' || e.button !== 0) return;
+                              e.preventDefault();
+                              startDragCell(cellKey);
+                            }}
+                            onClick={() => {
+                              if (lastPointerTypeRef.current === 'touch') {
+                                setBlockedCellsBatch([cellKey], !blockedSet.has(cellKey));
+                              }
+                            }}
+                            onPointerEnter={() => enterDragCell(cellKey)}
+                            className="h-full cursor-crosshair transition-colors overflow-hidden"
+                            style={{
+                              borderLeft:
+                                i > 0
+                                  ? isHour
+                                    ? '1px solid var(--glass-hairline)'
+                                    : '1px dashed color-mix(in srgb, var(--glass-hairline) 55%, transparent)'
+                                  : undefined,
+                              background: isBlocked
+                                ? 'var(--danger-bg)'
+                                : isLunch
+                                  ? 'color-mix(in srgb, var(--success-bg) 25%, transparent)'
+                                  : 'transparent',
+                            }}
+                            title={`Drag to block ${DAY_NAMES[day]} ${formatSlotTime(tick)}`}
+                          >
+                            {isBlocked && isHour && (
+                              <span
+                                className="block text-[10px] font-semibold px-1 pt-1 select-none pointer-events-none truncate"
+                                style={{ color: 'var(--danger)' }}
+                              >
+                                Blocked
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
 
-                {/* Friend Overlay Layer */}
-                {friendBlocksByDay[day]!.map((fb, idx) => {
-                  const { top, height } = blockBox(fb.meeting, startTick);
-                  return (
-                    <div
-                      key={`friend-${day}-${idx}`}
-                      className="absolute w-1.5 rounded-full pointer-events-none z-10"
-                      style={{
-                        top: `${top}px`,
-                        height: `${Math.max(16, height)}px`,
-                        right: `${2 + fb.lane * 7}px`,
-                        background: fb.color,
-                        opacity: 0.8,
-                      }}
-                    />
-                  );
-                })}
-
-                {/* Ghost Alternative-Slot Overlays */}
-                {ghostBlocksByDay[day]!.map((ghost, idx) => {
-                  const { top, height } = blockBox(ghost.meeting, startTick);
-                  const color = getCourseColor(ghost.option.courseCode, selectedCourseCodes, theme);
-                  return (
-                    <button
-                      key={`ghost-${ghost.option.id}-${idx}`}
-                      type="button"
-                      title={
-                        ghost.clashesWith.length > 0
-                          ? `Overlaps ${ghost.clashesWith.join(', ')}, which would have to move`
-                          : 'Fits with your other classes'
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        pinSlot(ghost.option.componentId, ghost.option.id);
-                        setSelectedSlotId(ghost.option.id);
-                        showToast(`Swapped to ${ghost.option.courseCode} ${ghost.option.group}`);
-                      }}
-                      className="absolute rounded-2xl px-2 py-1 text-left overflow-hidden cursor-pointer z-20 transition-transform hover:scale-[1.01]"
-                      style={{
-                        top: `${top}px`,
-                        height: `${Math.max(24, height)}px`,
-                        left: `calc(${(ghost.laneIdx * 100) / ghost.laneCount}% + 3px)`,
-                        width: `calc(${100 / ghost.laneCount}% - 6px)`,
-                        // Opaque backing so the class underneath doesn't show through the label
-                        background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
-                        border: `2px dashed ${ghost.clashesWith.length > 0 ? 'var(--warning)' : color.solid}`,
-                        color: color.text,
-                        // While only hovering, a clickable preview would steal the pointer and flicker
-                        pointerEvents: selectedSlot ? 'auto' : 'none',
-                      }}
-                    >
-                      <div className="text-[11px] font-bold truncate leading-tight flex items-center gap-1">
-                        <Sparkles className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{ghost.option.group}</span>
-                      </div>
-                      {height >= 42 && (
-                        <div className="text-[10px] truncate opacity-80">
-                          {ghost.clashesWith.length > 0 ? `Moves ${ghost.clashesWith.join(', ')}` : `Swap · ${ghost.meeting.weeksLabel}`}
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-
-                {/* Placed Class Capsules */}
-                {blocksByDay[day]!.map((block) => {
-                  const { top, height } = blockBox(block.meeting, startTick);
-                  const widthPct = 100 / block.laneCount;
-                  const leftPct = block.laneIdx * widthPct;
-
-                  const color = getCourseColor(block.slot.courseCode, selectedCourseCodes, theme);
-                  const isPinned = pinnedSlots[block.slot.componentId] === block.slot.id;
-                  const isSelected = selectedSlotId === block.slot.id;
-                  const groupNames = block.equivGroups.map((g) => g.group).join('/');
-                  const isOnline = block.slot.mode === 'online';
-                  const isOffGrid = block.meeting.startMin !== undefined; // the hour lines don't show its time
-
-                  // Check if any visible friend shares this exact slot
-                  const sharedFriendNames = showFriendOverlay
-                    ? friends
-                        .filter(
-                          (f) =>
-                            f.visible &&
-                            f.slots.some(
-                              (fs) =>
-                                fs.courseCode === block.slot.courseCode &&
-                                fs.type === block.slot.type &&
-                                (fs.group === block.slot.group ||
-                                  fs.meetings.some(
-                                    (fm) =>
-                                      fm.day === block.meeting.day &&
-                                      fm.startSlot === block.meeting.startSlot &&
-                                      fm.endSlot === block.meeting.endSlot
-                                  ))
-                            )
-                        )
-                        .map((f) => f.name)
-                    : [];
-
-                  return (
-                    <button
-                      key={`${block.slot.id}-${block.meeting.day}-${block.meeting.startSlot}`}
-                      type="button"
-                      onMouseEnter={() => setHoveredCompId(block.slot.componentId)}
-                      onMouseLeave={() => setHoveredCompId(null)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedSlotId((prev) => (prev === block.slot.id ? null : block.slot.id));
-                      }}
-                      className={`absolute rounded-2xl ${block.laneCount > 1 ? 'px-1.5' : 'px-2'} py-1 text-left overflow-hidden cursor-pointer z-10 transition-all hover:brightness-105`}
-                      style={{
-                        top: `${top}px`,
-                        height: `${Math.max(24, height)}px`,
-                        left: `calc(${leftPct}% + 3px)`,
-                        width: `calc(${widthPct}% - 6px)`,
-                        // Backing layer keeps the grid lines from running through the text
-                        background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
-                        border: isSelected
-                          ? `2px solid ${color.solid}`
-                          : `1px ${isOnline ? 'dashed' : 'solid'} ${color.border}`,
-                        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
-                        color: color.text,
-                      }}
-                    >
-                      <div className={`flex items-center justify-between gap-1 ${block.laneCount > 1 ? 'text-[11px]' : 'text-xs'} font-bold leading-tight`}>
-                        <span className="truncate">
-                          {block.laneCount > 1
-                            ? `${block.slot.courseCode.slice(-4)} ${block.slot.group}`
-                            : `${block.slot.courseCode} ${groupNames}`}
-                        </span>
-                        {isPinned && (
-                          <span title={registeredSlots[block.slot.componentId] ? 'Registered' : 'Pinned'}>
-                            {registeredSlots[block.slot.componentId] ? '🔒' : '📌'}
-                          </span>
-                        )}
-                      </div>
-
-                      {height >= 44 && (
-                        <div className="text-[11px] truncate opacity-85 leading-tight mt-0.5">
-                          {block.laneCount > 1
-                            ? block.meeting.weeksLabel
-                            : `${isOffGrid ? `${formatMeetingTimeRange(block.meeting)} · ` : ''}${isOnline ? 'Online' : block.meeting.room} · ${block.meeting.weeksLabel}`}
-                        </div>
-                      )}
-
-                      {height >= 72 && block.laneCount === 1 && (
-                        <div className="text-[11px] truncate opacity-70 leading-tight mt-0.5">
-                          {block.slot.courseName}
-                        </div>
-                      )}
-
-                      {sharedFriendNames.length > 0 && height >= 48 && (
+                    {/* Friend Overlay Layer */}
+                    {friendBlocksByDay[day]!.map((fb, idx) => {
+                      const { leftPct, widthPct } = horizontalSpan(fb.meeting, startTick, totalTicks);
+                      return (
                         <div
-                          className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold whitespace-nowrap max-w-full overflow-hidden"
-                          style={{ background: 'var(--glass-bg-strong)', color: color.text }}
+                          key={`friend-${day}-${idx}`}
+                          className="absolute h-1.5 rounded-full pointer-events-none z-10"
+                          style={{
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${widthPct}% - 4px)`,
+                            bottom: `${2 + fb.lane * 7}px`,
+                            background: fb.color,
+                            opacity: 0.8,
+                          }}
+                        />
+                      );
+                    })}
+
+                    {/* Ghost Alternative-Slot Overlays */}
+                    {ghostBlocksByDay[day]!.map((ghost, idx) => {
+                      const { leftPct, widthPct } = horizontalSpan(ghost.meeting, startTick, totalTicks);
+                      const heightPct = 100 / ghost.laneCount;
+                      const topPct = ghost.laneIdx * heightPct;
+                      const color = getCourseColor(ghost.option.courseCode, selectedCourseCodes, theme);
+                      return (
+                        <button
+                          key={`ghost-${ghost.option.id}-${idx}`}
+                          type="button"
+                          title={
+                            ghost.clashesWith.length > 0
+                              ? `Overlaps ${ghost.clashesWith.join(', ')}, which would have to move`
+                              : 'Fits with your other classes'
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            pinSlot(ghost.option.componentId, ghost.option.id);
+                            setSelectedSlotId(ghost.option.id);
+                            showToast(`Swapped to ${ghost.option.courseCode} ${ghost.option.group}`);
+                          }}
+                          className="absolute rounded-2xl px-2 py-1 text-left overflow-hidden cursor-pointer z-20 transition-transform hover:scale-[1.01] flex flex-col justify-center"
+                          style={{
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${widthPct}% - 4px)`,
+                            top: `calc(${topPct}% + 3px)`,
+                            height: `calc(${heightPct}% - 6px)`,
+                            // Opaque backing so the class underneath doesn't show through the label
+                            background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
+                            border: `2px dashed ${ghost.clashesWith.length > 0 ? 'var(--warning)' : color.solid}`,
+                            color: color.text,
+                            // While only hovering, a clickable preview would steal the pointer and flicker
+                            pointerEvents: selectedSlot ? 'auto' : 'none',
+                          }}
                         >
-                          <Users className="w-2.5 h-2.5 shrink-0" />
-                          <span className="truncate">w/ {sharedFriendNames.join(', ')}</span>
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
+                          <div className="text-[11px] font-bold truncate leading-tight flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <span className="truncate">{ghost.option.group}</span>
+                          </div>
+                          <div className="text-[10px] truncate opacity-80">
+                            {ghost.clashesWith.length > 0 ? `Moves ${ghost.clashesWith.join(', ')}` : `Swap · ${ghost.meeting.weeksLabel}`}
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                    {/* Placed Class Capsules */}
+                    {dayBlocks.map((block) => {
+                      const { leftPct, widthPct } = horizontalSpan(block.meeting, startTick, totalTicks);
+                      const heightPct = 100 / block.laneCount;
+                      const topPct = block.laneIdx * heightPct;
+
+                      const color = getCourseColor(block.slot.courseCode, selectedCourseCodes, theme);
+                      const isPinned = pinnedSlots[block.slot.componentId] === block.slot.id;
+                      const isSelected = selectedSlotId === block.slot.id;
+                      const groupNames = block.equivGroups.map((g) => g.group).join('/');
+                      const isOnline = block.slot.mode === 'online';
+                      const isOffGrid = block.meeting.startMin !== undefined; // the hour lines don't show its time
+
+                      // Check if any visible friend shares this exact slot
+                      const sharedFriendNames = showFriendOverlay
+                        ? friends
+                            .filter(
+                              (f) =>
+                                f.visible &&
+                                f.slots.some(
+                                  (fs) =>
+                                    fs.courseCode === block.slot.courseCode &&
+                                    fs.type === block.slot.type &&
+                                    (fs.group === block.slot.group ||
+                                      fs.meetings.some(
+                                        (fm) =>
+                                          fm.day === block.meeting.day &&
+                                          fm.startSlot === block.meeting.startSlot &&
+                                          fm.endSlot === block.meeting.endSlot
+                                      ))
+                                )
+                            )
+                            .map((f) => f.name)
+                        : [];
+
+                      return (
+                        <button
+                          key={`${block.slot.id}-${block.meeting.day}-${block.meeting.startSlot}`}
+                          type="button"
+                          onMouseEnter={() => setHoveredCompId(block.slot.componentId)}
+                          onMouseLeave={() => setHoveredCompId(null)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedSlotId((prev) => (prev === block.slot.id ? null : block.slot.id));
+                          }}
+                          className={`absolute rounded-2xl ${block.laneCount > 1 ? 'px-2 py-0.5' : 'px-2.5 py-1.5'} text-left overflow-hidden cursor-pointer z-10 transition-all hover:brightness-105 flex flex-col justify-center`}
+                          style={{
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${widthPct}% - 4px)`,
+                            top: `calc(${topPct}% + 3px)`,
+                            height: `calc(${heightPct}% - 6px)`,
+                            // Backing layer keeps the grid lines from running through the text
+                            background: `linear-gradient(${color.glass}, ${color.glass}), var(--glass-bg-strong)`,
+                            border: isSelected
+                              ? `2px solid ${color.solid}`
+                              : `1px ${isOnline ? 'dashed' : 'solid'} ${color.border}`,
+                            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
+                            color: color.text,
+                          }}
+                        >
+                          <div
+                            className={`flex items-center justify-between gap-1 ${block.laneCount > 1 ? 'text-[11px]' : 'text-xs'} font-bold leading-tight`}
+                          >
+                            <span className="truncate">
+                              {block.laneCount > 1
+                                ? `${block.slot.courseCode} ${block.slot.group}`
+                                : `${block.slot.courseCode} ${groupNames}`}
+                            </span>
+                            {isPinned && (
+                              <span title={registeredSlots[block.slot.componentId] ? 'Registered' : 'Pinned'}>
+                                {registeredSlots[block.slot.componentId] ? '🔒' : '📌'}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-[11px] truncate opacity-85 leading-tight mt-0.5">
+                            {`${isOffGrid ? `${formatMeetingTimeRange(block.meeting)} · ` : ''}${isOnline ? 'Online' : block.meeting.room} · ${block.meeting.weeksLabel}`}
+                          </div>
+
+                          {block.laneCount === 1 && (
+                            <div className="text-[11px] truncate opacity-70 leading-tight mt-0.5">
+                              {block.slot.courseName}
+                            </div>
+                          )}
+
+                          {sharedFriendNames.length > 0 && block.laneCount === 1 && (
+                            <div
+                              className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold whitespace-nowrap max-w-full overflow-hidden self-start"
+                              style={{ background: 'var(--glass-bg-strong)', color: color.text }}
+                            >
+                              <Users className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">w/ {sharedFriendNames.join(', ')}</span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>

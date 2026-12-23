@@ -45,22 +45,16 @@ export function PanicModeView() {
   return (
     <section className="space-y-4">
       {/* Header Banner */}
-      <div className="glass-island rounded-[28px] p-5 space-y-3">
+      <div className="glass-island rounded-[28px] px-5 py-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div
-              className="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
               style={{ background: 'var(--warning-bg)', color: 'var(--warning)' }}
             >
-              <AlertTriangle className="w-5 h-5" />
+              <AlertTriangle className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-base font-bold tracking-tight">Registration Day Panic Mode</h2>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                Tap <strong>Mark Registered</strong> once UnitReg accepts a class. If a class is full, tap{' '}
-                <strong>Slot Full!</strong> and ClashFree finds the closest timetable that keeps everything you registered.
-              </p>
-            </div>
+            <h2 className="text-base font-bold tracking-tight">Panic Mode</h2>
           </div>
 
           <div className="text-right shrink-0">
@@ -126,10 +120,7 @@ export function PanicModeView() {
       {/* Nothing to register yet */}
       {!activeTimetable && !solving && selectedCourseCodes.length === 0 && (
         <div className="glass-island rounded-[28px] p-6 text-center space-y-3">
-          <div className="text-sm font-bold">No timetable to register yet</div>
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Pick your courses in the Planner first, then come back here on registration day.
-          </p>
+          <div className="text-sm font-bold">No active timetable</div>
           <button
             type="button"
             onClick={() => setActiveTab('planner')}

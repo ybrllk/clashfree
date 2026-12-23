@@ -155,11 +155,6 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
 
   return (
     <div className="space-y-3 text-xs">
-      <p style={{ color: 'var(--text-secondary)' }}>
-        Upload your <strong>UTAR Programme Structure PDF</strong>, drop a <strong>screenshot</strong>, or simply press{' '}
-        <kbd className="px-1.5 py-0.5 rounded font-mono" style={{ background: 'var(--pill-bg)' }}>Ctrl + V</kbd> to paste a screenshot. Runs 100% on-device ($0).
-      </p>
-
       {/* Dropzone + Paste target */}
       <label
         id="structure-dropzone"
@@ -169,7 +164,7 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
           const f = e.dataTransfer.files?.[0];
           if (f && !busy) void processFile(f, f.name);
         }}
-        className="flex flex-col items-center justify-center gap-1.5 p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-colors hover:bg-[var(--pill-bg)]"
+        className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed cursor-pointer transition-colors hover:bg-[var(--pill-bg)]"
         style={{ borderColor: 'var(--glass-hairline)' }}
       >
         <div className="flex items-center gap-2" style={{ color: 'var(--accent)' }}>
@@ -178,11 +173,16 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
           <Upload className="w-5 h-5" />
         </div>
         <span className="font-semibold">
-          Drop PDF or Screenshot, Click to Browse, or Press Ctrl + V
+          Drop PDF, Screenshot, or{' '}
+          <kbd className="px-1.5 py-0.5 rounded font-mono text-[11px]" style={{ background: 'var(--pill-bg)' }}>
+            Ctrl + V
+          </kbd>
         </span>
-        <span style={{ color: 'var(--text-muted)' }}>
-          PDF, PNG, JPG or WebP. Screenshots need internet the first time, to fetch the text reader.
-        </span>
+        <div className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--pill-bg)' }}>PDF</span>
+          <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--pill-bg)' }}>PNG / JPG</span>
+          <span className="px-2 py-0.5 rounded-full" style={{ background: 'var(--pill-bg)' }}>On-Device</span>
+        </div>
         <input
           id="input-structure-file"
           type="file"
@@ -214,23 +214,20 @@ export function StructureScannerPanel({ onComplete }: StructureScannerPanelProps
 
       {/* Raw Text Paste Fallback */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-            Or paste Programme Structure text directly:
-          </span>
-          {sourceNote && (
+        {sourceNote && (
+          <div className="flex justify-end">
             <span className="font-mono text-[11px]" style={{ color: 'var(--accent)' }}>
-              Source: {sourceNote}
+              {sourceNote}
             </span>
-          )}
-        </div>
+          </div>
+        )}
         <div className="flex gap-2">
           <textarea
             id="textarea-structure-text"
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             rows={3}
-            placeholder="e.g. Year 2 Trimester 1: UCCD2044 Object-Oriented Programming, UECS2053..."
+            placeholder="Or paste Programme Structure text (e.g. UCCD2044, UECS2053)..."
             className="glass-input flex-1 rounded-2xl p-2.5 font-mono text-[11px]"
           />
           <button

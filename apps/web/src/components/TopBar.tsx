@@ -32,7 +32,6 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
   const friends = usePlannerStore((s) => s.friends);
   const savedPlans = usePlannerStore((s) => s.savedPlans);
   const fullSlots = usePlannerStore((s) => s.fullSlots);
-  const stats = usePlannerStore((s) => s.stats);
   const extensionDetected = usePlannerStore((s) => s.extensionDetected);
   const lastExtensionSyncAt = usePlannerStore((s) => s.lastExtensionSyncAt);
   const showToast = usePlannerStore((s) => s.showToast);
@@ -63,13 +62,8 @@ export function TopBar({ onOpenImport, onOpenFriends, onOpenExport }: TopBarProp
               </span>
             )}
           </div>
-          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-            <span className="truncate">{trimesterLabel}</span>
-            {stats && (
-              <span className="hidden sm:inline font-mono tabular-nums opacity-75">
-                · {stats.solveMs.toFixed(1)} ms
-              </span>
-            )}
+          <div className="text-xs truncate" style={{ color: 'var(--text-secondary)' }}>
+            {trimesterLabel}
           </div>
         </div>
       </div>

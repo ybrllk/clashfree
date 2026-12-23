@@ -71,21 +71,21 @@ export function FriendModal({ onClose }: FriendModalProps) {
     >
         {/* Share Your Current Timetable */}
         <div className="p-3.5 rounded-2xl space-y-2.5 text-xs" style={{ background: 'var(--pill-bg)' }}>
-          <div className="font-bold">1. Share My Timetable</div>
+          <div className="font-bold">Share Timetable</div>
           <div className="flex flex-wrap gap-2">
             <input
               id="input-my-nickname"
               type="text"
               value={myNickname}
               onChange={(e) => setMyNickname(e.target.value)}
-              placeholder="Your nickname"
+              placeholder="Nickname"
               className="glass-input px-3 py-1.5 rounded-full w-32"
             />
             <input
               type="text"
               readOnly
               aria-label="My share link"
-              value={myShareUrl || 'Select courses to generate a share link'}
+              value={myShareUrl || 'Select courses first'}
               className="glass-input flex-1 px-3 py-1.5 rounded-full font-mono text-[11px] min-w-[160px]"
             />
             <button
@@ -104,14 +104,14 @@ export function FriendModal({ onClose }: FriendModalProps) {
 
         {/* Add Friend's Share Link */}
         <div className="p-3.5 rounded-2xl space-y-2.5 text-xs" style={{ background: 'var(--pill-bg)' }}>
-          <div className="font-bold">2. Overlay a Friend&apos;s Timetable</div>
+          <div className="font-bold">Add Friend</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               id="input-friend-name"
               type="text"
               value={friendName}
               onChange={(e) => setFriendName(e.target.value)}
-              placeholder="Friend name (optional)"
+              placeholder="Name"
               className="glass-input px-3 py-2 rounded-xl"
             />
             <input
@@ -119,7 +119,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               type="text"
               value={friendLink}
               onChange={(e) => setFriendLink(e.target.value)}
-              placeholder="Paste your friend's ClashFree link"
+              placeholder="Paste ClashFree link"
               className="glass-input sm:col-span-2 px-3 py-2 rounded-xl font-mono text-[11px]"
             />
           </div>
@@ -138,7 +138,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
               style={{ background: 'var(--accent-fill)', color: 'var(--accent-fg)' }}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Friend Overlay</span>
+              <span>Add Friend</span>
             </button>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
           <div className="space-y-3 text-xs">
             <label className="block p-3.5 rounded-2xl space-y-1.5" style={{ background: 'var(--pill-bg)' }}>
               <div className="flex items-center justify-between">
-                <span className="font-bold">How much to match friends&apos; classes</span>
+                <span className="font-bold">Friend Sync</span>
                 <span className="font-mono font-bold tabular-nums">{weights.friendSync}</span>
               </div>
               <input
@@ -162,7 +162,7 @@ export function FriendModal({ onClose }: FriendModalProps) {
             </label>
 
             <div className="space-y-1.5">
-              <div className="font-bold">Loaded Friends ({friends.length})</div>
+              <div className="font-bold">Friends ({friends.length})</div>
               {friends.map((f) => (
                 <div
                   key={f.id}
